@@ -1,28 +1,77 @@
+window.setCaisseTab = (t) => { state.caisseTab = t; state.msg = null; state.err = null; render(); };
+
 window.renderStaff = async () => {
+  state.caisseTab = state.caisseTab || "caisse";
+  const cTab = state.caisseTab;
   state.vouchers = [];
   let txs = [];
-  if (state.selected) {
-    const [{ data: allV }, { data: allT }] = await Promise.all([
+
+  const [{ data: allDuels }, selRes] = await Promise.all([
+    sb.from("rewards").select("*").eq("active", true).not("duel_month", "is", null).order("year").order("duel_month").order("sort_order"),
+    state.selected ? Promise.all([
       sb.from("vouchers").select("*").eq("customer_id", state.selected.id).eq("status", "active"),
       sb.from("transactions").select("*").eq("customer_id", state.selected.id).order("created_at", { ascending: false }).limit(20)
-    ]);
-    state.vouchers = allV || [];
-    txs = allT || [];
-  }
+    ]) : Promise.resolve([null, null])
+  ]);
+  state.allDuels = allDuels || [];
+  if (state.selected && selRes[0]) { state.vouchers = selRes[0].data || []; txs = selRes[1].data || []; }
+
   const vip = !!state.selected?.vip_lifetime;
   const now = new Date();
   const jour = now.getDate();
+  const moisNoms = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
   const todayKey = `${now.getFullYear()}-${now.getMonth() + 1}-${jour}`;
-  const showBackupReminder = (jour === 1 || jour === 15) && localStorage.getItem("thot_last_backup_day") !== todayKey;
+  const monthKey = `${now.getFullYear()}-${now.getMonth() + 1}`;
+  const nextMonth = (now.getMonth() + 1) % 12 + 1;
+  const nextDuels = state.allDuels.filter((r) => r.duel_month === nextMonth);
+  const nextSummary = nextDuels.length === 2
+    ? `${nextDuels[0].icon} ${nextDuels[0].title} (${nextDuels[0].points_cost} pts) VS ${nextDuels[1].icon} ${nextDuels[1].title} (${nextDuels[1].points_cost} pts)`
+    : "Pas encore de duel complet configuré pour ce mois.";
 
-  appEl.innerHTML = headerHtml() + flashHtml() + `<div class="space-y-5">
-    ${showBackupReminder ? `<div id="backup-reminder" class="flex items-center justify-between gap-2 rounded-xl border-2 border-blue-400 bg-blue-50 p-3 text-xs text-blue-950">
-      <div><strong>💾 Rappel sauvegarde (${jour === 1 ? "1er" : "15"} du mois) :</strong> téléchargez une copie de vos clients !</div>
-      <div class="flex shrink-0 gap-1.5">
-        <button onclick="exportCsv()" class="rounded-lg bg-blue-700 px-2.5 py-1.5 font-bold text-white">Exporter</button>
-        <button onclick="dismissBackup()" class="px-1.5 text-blue-600">✕</button>
+  const showBackup = (jour === 1 || jour === 15) && localStorage.getItem("thot_last_backup_day") !== todayKey;
+  const showDuelCheck = jour === 20 && localStorage.getItem("thot_duel_check_month") !== monthKey;
+
+  const duelsByMonth = new Map();
+  state.allDuels.forEach((r) => {
+    const k = `${r.year}-${r.duel_month}`;
+    if (!duelsByMonth.has(k)) duelsByMonth.set(k, { year: r.year, month: r.duel_month, items: [] });
+    duelsByMonth.get(k).items.push(r);
+  });
+
+  const duelsTabHtml = `<div class="space-y-4">
+    ${state.editingReward ? `<form onsubmit="saveReward(event)" class="space-y-3 rounded-2xl border-2 border-indigo-400 bg-indigo-50 p-4">
+      <div class="flex justify-between items-center"><h3 class="font-bold text-sm text-indigo-950">✏️ Modifier l'offre</h3><button type="button" onclick="editReward(null)" class="text-xs text-gray-500">✕</button></div>
+      <div class="flex gap-2">
+        <input id="ed-icon" required value="${esc(state.editingReward.icon || "🎁")}" class="w-16 rounded-lg border p-2 text-center text-sm bg-white" />
+        <input id="ed-pts" type="number" required value="${state.editingReward.points_cost}" class="w-28 rounded-lg border p-2 text-sm bg-white" placeholder="Points" />
       </div>
-    </div>` : ""}
+      <input id="ed-title" required value="${esc(state.editingReward.title)}" class="w-full rounded-lg border p-2 text-sm bg-white" placeholder="Titre" />
+      <input id="ed-desc" value="${esc(state.editingReward.description || "")}" class="w-full rounded-lg border p-2 text-sm bg-white" placeholder="Description" />
+      <button class="w-full rounded-lg bg-indigo-700 py-2 text-xs font-bold text-white">Enregistrer l'offre</button>
+    </form>` : ""}
+    ${[...duelsByMonth.values()].map((g) => {
+      const mNom = moisNoms[g.month - 1];
+      const isNext = g.month === nextMonth;
+      const isCurr = g.month === (now.getMonth() + 1);
+      return `<div class="rounded-2xl border ${isNext ? "border-2 border-indigo-400 bg-white" : isCurr ? "border-2 border-thot-forest bg-white" : "border-stone-200 bg-white"} p-4 space-y-2.5 shadow-sm">
+        <div class="flex items-center justify-between">
+          <h3 class="font-serif font-bold capitalize">${mNom} ${g.year}</h3>
+          ${isCurr ? `<span class="rounded-full bg-thot-forest px-2 py-0.5 text-[10px] font-bold text-white">En cours</span>` : isNext ? `<span class="rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white">Mois suivant</span>` : ""}
+        </div>
+        <div class="divide-y divide-stone-100">
+          ${g.items.map((r) => `<div class="flex items-center justify-between gap-2 py-2">
+            <div>
+              <p class="text-xs font-bold">${esc(r.icon)} ${esc(r.title)} <span class="text-thot-forest">(${r.points_cost} pts)</span></p>
+              <p class="text-[11px] text-gray-500">${esc(r.description || "")}</p>
+            </div>
+            <button onclick="editReward('${r.id}')" class="shrink-0 rounded-lg border border-stone-300 px-2.5 py-1 text-[11px] font-semibold">✏️ Modifier</button>
+          </div>`).join("")}
+        </div>
+      </div>`;
+    }).join("")}
+  </div>`;
+
+  const caisseTabHtml = `<div class="space-y-5">
     <div id="notif-banner" class="hidden rounded-xl border-2 border-red-400 bg-red-50 p-3 text-xs font-bold text-red-900"></div>
     <div class="flex flex-wrap gap-2">
       <button onclick="toggleScan()" class="rounded-xl bg-thot-forest px-4 py-2.5 text-sm font-bold text-white">${state.scanning ? "Fermer caméra" : "📷 Scanner QR"}</button>
@@ -52,10 +101,7 @@ window.renderStaff = async () => {
       </div>
       <label class="flex items-start gap-2.5 rounded-xl border ${vip ? "border-thot-gold bg-amber-50" : "border-stone-200 bg-stone-50"} p-3 cursor-pointer">
         <input type="checkbox" ${vip ? "checked" : ""} onchange="toggleVip(this.checked)" class="mt-0.5 h-4 w-4 accent-amber-700" />
-        <div>
-          <p class="text-xs font-bold text-thot-ink">Vos récompenses actives : 10 % à vie</p>
-          <p class="text-[10px] text-gray-600 leading-snug mt-0.5">Livres en boutique uniquement : hors promos/offres fidélité, hors jeux et salon de thé, hors déstockage/kilo/sac, hors box/calendriers.</p>
-        </div>
+        <div><p class="text-xs font-bold text-thot-ink">Vos récompenses actives : 10 % à vie</p><p class="text-[10px] text-gray-600 leading-snug mt-0.5">Livres en boutique uniquement : hors promos/offres fidélité, hors jeux et salon de thé, hors déstockage/kilo/sac, hors box/calendriers.</p></div>
       </label>
       ${state.vouchers.length ? `<div class="space-y-2 rounded-xl bg-amber-50 p-3">
         <p class="text-xs font-bold uppercase text-amber-800">Bons à valider :</p>
@@ -96,9 +142,26 @@ window.renderStaff = async () => {
       <div id="staff-list" class="divide-y divide-stone-100 rounded-xl border border-stone-200 bg-white"></div>
     </div>
   </div>`;
-  if (!window._rtVouchers) { window._rtVouchers = sb.channel("vouchers-caisse").on("postgres_changes", { event: "*", schema: "public", table: "vouchers" }, () => { if (state.customer?.role === "staff" && state.staffMode) window.refreshList(); }).subscribe(); }
-  if (!window._caissePoll) { window._caissePoll = setInterval(() => { if (state.customer?.role === "staff" && state.staffMode && !state.scanning) window.refreshList(); }, 10000); }
-  await window.refreshList();
+
+  appEl.innerHTML = headerHtml() + flashHtml() + `<div class="space-y-4">
+    ${showBackup ? `<div id="backup-reminder" class="flex items-center justify-between gap-2 rounded-xl border-2 border-blue-400 bg-blue-50 p-3 text-xs text-blue-950">
+      <div><strong>💾 Rappel sauvegarde (${jour === 1 ? "1er" : "15"} du mois) :</strong> téléchargez une copie de vos clients !</div>
+      <div class="flex shrink-0 gap-1.5"><button onclick="exportCsv()" class="rounded-lg bg-blue-700 px-2.5 py-1.5 font-bold text-white">Exporter</button><button onclick="dismissBackup()" class="px-1.5 text-blue-600">✕</button></div>
+    </div>` : ""}
+    ${showDuelCheck ? `<div id="duel-reminder" class="rounded-xl border-2 border-indigo-400 bg-indigo-50 p-3 text-xs text-indigo-950 space-y-2">
+      <div><strong>⚔️ Rappel du 20 :</strong> vérifiez le duel de <strong>${moisNoms[nextMonth - 1]}</strong> :<br/><span class="text-[11px]">${esc(nextSummary)}</span></div>
+      <div class="flex gap-2"><button onclick="setCaisseTab('duels')" class="rounded-lg bg-indigo-700 px-3 py-1 font-bold text-white">Voir / Modifier</button><button onclick="dismissDuelCheck()" class="rounded-lg bg-white px-3 py-1 font-semibold text-indigo-700 border border-indigo-200">✓ C'est bon</button></div>
+    </div>` : ""}
+    <div class="grid grid-cols-2 gap-2 rounded-xl bg-stone-200/70 p-1">
+      <button onclick="setCaisseTab('caisse')" class="rounded-lg py-2 text-xs font-bold ${cTab === "caisse" ? "bg-white text-thot-forest shadow-sm" : "text-gray-600"}">🏪 Caisse</button>
+      <button onclick="setCaisseTab('duels')" class="rounded-lg py-2 text-xs font-bold ${cTab === "duels" ? "bg-white text-thot-forest shadow-sm" : "text-gray-600"}">⚔️ Prochains duels</button>
+    </div>
+    ${cTab === "duels" ? duelsTabHtml : caisseTabHtml}
+  </div>`;
+
+  if (!window._rtVouchers) { window._rtVouchers = sb.channel("vouchers-caisse").on("postgres_changes", { event: "*", schema: "public", table: "vouchers" }, () => { if (state.customer?.role === "staff" && state.staffMode && state.caisseTab === "caisse") window.refreshList(); }).subscribe(); }
+  if (!window._caissePoll) { window._caissePoll = setInterval(() => { if (state.customer?.role === "staff" && state.staffMode && state.caisseTab === "caisse" && !state.scanning) window.refreshList(); }, 10000); }
+  if (cTab === "caisse") await window.refreshList();
 };
 
 window.refreshList = async () => {
@@ -130,6 +193,21 @@ window.refreshList = async () => {
   }).join("");
 };
 window.dismissBackup = () => { const n = new Date(); localStorage.setItem("thot_last_backup_day", `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`); document.getElementById("backup-reminder")?.remove(); };
+window.dismissDuelCheck = () => { const n = new Date(); localStorage.setItem("thot_duel_check_month", `${n.getFullYear()}-${n.getMonth() + 1}`); document.getElementById("duel-reminder")?.remove(); };
+window.editReward = (id) => { state.editingReward = id ? (state.allDuels || []).find((x) => x.id === id) || null : null; render(); };
+window.saveReward = async (e) => {
+  e.preventDefault();
+  if (!state.editingReward) return;
+  const { error } = await sb.from("rewards").update({
+    icon: document.getElementById("ed-icon").value.trim(),
+    points_cost: parseInt(document.getElementById("ed-pts").value, 10),
+    title: document.getElementById("ed-title").value.trim(),
+    description: document.getElementById("ed-desc").value.trim()
+  }).eq("id", state.editingReward.id);
+  if (error) state.err = frError(error.message);
+  else { state.editingReward = null; state.msg = "Offre mise à jour !"; }
+  render();
+};
 window.exportCsv = async () => {
   state.err = null; state.msg = null;
   let all = [], from = 0;
