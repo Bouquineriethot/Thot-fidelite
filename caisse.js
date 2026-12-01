@@ -37,10 +37,14 @@ window.renderStaff = async () => {
     if (!duelsByMonth.has(k)) duelsByMonth.set(k, { year: r.year, month: r.duel_month, items: [] });
     duelsByMonth.get(k).items.push(r);
   });
+  const groups = [...duelsByMonth.values()];
 
   const inp = "w-full rounded-lg border border-[#D1D5DB] bg-white p-2 text-sm outline-none focus:border-thot-forest focus:ring-1 focus:ring-thot-forest";
+  const upSvg = `<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>`;
+  const dnSvg = `<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`;
 
   const duelsTabHtml = `<div class="space-y-4">
+    <p class="text-xs text-stone-600">Utilisez les flèches pour déplacer un duel d'un mois à l'autre.</p>
     ${state.editingReward ? `<form onsubmit="saveReward(event)" class="space-y-3 rounded-xl border-2 border-thot-gold bg-orange-50/70 p-4">
       <div class="flex justify-between items-center"><h3 class="flex items-center gap-1.5 font-bold text-sm text-thot-ink">${ico("edit", "h-4 w-4 text-thot-gold")}<span>Modifier l'offre</span></h3><button type="button" onclick="editReward(null)" class="text-xs text-stone-500">Fermer</button></div>
       <input id="ed-pts" type="number" required value="${state.editingReward.points_cost}" class="${inp}" placeholder="Points" />
@@ -48,13 +52,21 @@ window.renderStaff = async () => {
       <input id="ed-desc" value="${esc(state.editingReward.description || "")}" class="${inp}" placeholder="Description" />
       <button class="w-full rounded-lg bg-thot-forest py-2 text-xs font-bold text-white">Enregistrer l'offre</button>
     </form>` : ""}
-    ${[...duelsByMonth.values()].map((g) => {
+    ${groups.map((g, idx) => {
       const mNom = moisNoms[g.month - 1];
       const isNext = g.month === nextMonth, isCurr = g.month === (now.getMonth() + 1);
+      const prev = idx > 0 ? groups[idx - 1] : null;
+      const next = idx < groups.length - 1 ? groups[idx + 1] : null;
       return `<div class="rounded-2xl border ${isNext ? "border-thot-gold border-t-4" : isCurr ? "border-thot-forest border-t-4" : "border-stone-200"} bg-white p-4 space-y-2.5 shadow-sm">
-        <div class="flex items-center justify-between">
-          <h3 class="font-serif text-lg font-bold capitalize text-thot-forest">${mNom} ${g.year}</h3>
-          ${isCurr ? `<span class="rounded-full bg-thot-forest px-2.5 py-0.5 text-[10px] font-bold text-white">En cours</span>` : isNext ? `<span class="rounded-full bg-thot-gold px-2.5 py-0.5 text-[10px] font-bold text-white">Mois suivant</span>` : ""}
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <h3 class="font-serif text-lg font-bold capitalize text-thot-forest">${mNom} ${g.year}</h3>
+            ${isCurr ? `<span class="rounded-full bg-thot-forest px-2.5 py-0.5 text-[10px] font-bold text-white">En cours</span>` : isNext ? `<span class="rounded-full bg-thot-gold px-2.5 py-0.5 text-[10px] font-bold text-white">Mois suivant</span>` : ""}
+          </div>
+          <div class="flex items-center gap-1">
+            <button ${prev ? `onclick="swapDuels(${g.year},${g.month},${prev.year},${prev.month})"` : "disabled"} title="Monter au mois précédent" class="inline-flex h-7 w-7 items-center justify-center rounded-md border ${prev ? "border-[#D1D5DB] bg-white text-thot-forest hover:bg-blue-50" : "border-stone-100 bg-stone-50 text-stone-300 cursor-not-allowed"}">${upSvg}</button>
+            <button ${next ? `onclick="swapDuels(${g.year},${g.month},${next.year},${next.month})"` : "disabled"} title="Descendre au mois suivant" class="inline-flex h-7 w-7 items-center justify-center rounded-md border ${next ? "border-[#D1D5DB] bg-white text-thot-forest hover:bg-blue-50" : "border-stone-100 bg-stone-50 text-stone-300 cursor-not-allowed"}">${dnSvg}</button>
+          </div>
         </div>
         <div class="divide-y divide-stone-100">
           ${g.items.map((r) => `<div class="flex items-center justify-between gap-2 py-2.5">
@@ -195,6 +207,13 @@ window.refreshList = async () => {
       <span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-thot-forest">${c.points} pts</span>
     </button>`;
   }).join("");
+};
+window.swapDuels = async (y1, m1, y2, m2) => {
+  state.err = null; state.msg = null; state.editingReward = null;
+  const { error } = await sb.rpc("staff_swap_duels", { p_y1: y1, p_m1: m1, p_y2: y2, p_m2: m2 });
+  if (error) state.err = frError(error.message);
+  else state.msg = "Ordre des duels mis à jour.";
+  render();
 };
 window.resetCustBday = async () => { if (!state.selected || !confirm(`Réinitialiser l'anniversaire de ${state.selected.full_name} ?`)) return; const { error } = await sb.from("customers").update({ birth_day: null, birth_month: null }).eq("id", state.selected.id); if (error) state.err = frError(error.message); else { state.selected.birth_day = null; state.selected.birth_month = null; state.msg = "Anniversaire réinitialisé."; } render(); };
 window.dismissBackup = () => { const n = new Date(); localStorage.setItem("thot_last_backup_day", `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`); document.getElementById("backup-reminder")?.remove(); };
