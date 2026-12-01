@@ -24,12 +24,11 @@ window.renderCustomer = async () => {
   const activeMonth = canTest && state.testMonth ? state.testMonth : (now.getMonth() + 1);
   const moisNom = moisNoms[activeMonth - 1];
   const deMois = /^[ao]/i.test(moisNom) ? "d'" : "de ";
-  const anneeDuel = state.rewards.find((r) => r.duel_month)?.year || 2027;
-  const dernierJour = new Date(anneeDuel, activeMonth, 0).getDate();
-  const periodeTxt = `Valable du 1er au ${dernierJour} ${moisNom}`;
-
   const duelOffers = state.rewards.filter((r) => r.duel_month === activeMonth);
   const permOffers = state.rewards.filter((r) => r.duel_month === null);
+  const anneeDuel = duelOffers[0]?.year || (activeMonth === 12 ? 2026 : 2027);
+  const dernierJour = new Date(anneeDuel, activeMonth, 0).getDate();
+  const periodeTxt = `Valable du 1er au ${dernierJour} ${moisNom}`;
 
   const usedIds = new Set(vouchers.filter((v) => v.status !== "cancelled").map((v) => v.reward_id));
   const usedDuelThisMonth = duelOffers.some((r) => usedIds.has(r.id));
@@ -41,6 +40,7 @@ window.renderCustomer = async () => {
       <span class="font-bold">🧪 Mode test (mois simulé) :</span>
       <select onchange="setTestMonth(this.value)" class="rounded-lg border border-indigo-300 bg-white px-2 py-1 font-semibold">
         <option value="" ${!state.testMonth ? "selected" : ""}>Mois réel (${moisNoms[now.getMonth()]})</option>
+        <option value="12" ${state.testMonth === 12 ? "selected" : ""}>Décembre 2026</option>
         ${[1, 2, 3, 4, 5, 6].map((m) => `<option value="${m}" ${state.testMonth === m ? "selected" : ""}>${moisNoms[m - 1].charAt(0).toUpperCase() + moisNoms[m - 1].slice(1)} 2027</option>`).join("")}
       </select>
     </div>` : "";
@@ -125,7 +125,7 @@ window.renderCustomer = async () => {
           <div class="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-thot-gold text-[10px] font-extrabold text-white shadow">VS</div>
         </div>`
       : `<div class="rounded-2xl border border-stone-200 bg-white p-4 text-xs text-gray-600">
-          Le prochain duel arrive le 1er janvier ! Cumulez vos points en boutique en attendant.
+          Le prochain duel arrive le 1er du mois ! Cumulez vos points en boutique en attendant.
         </div>`}
     </section>
 
