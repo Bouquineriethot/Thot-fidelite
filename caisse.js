@@ -38,13 +38,46 @@ window.renderStaff = async () => {
     duelsByMonth.get(k).items.push(r);
   });
   const groups = [...duelsByMonth.values()];
+  const freeMonth2027 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].find((m) => !state.allDuels.some((r) => r.year === 2027 && r.duel_month === m)) || 7;
 
   const inp = "w-full rounded-lg border border-[#D1D5DB] bg-white p-2 text-sm outline-none focus:border-thot-forest focus:ring-1 focus:ring-thot-forest";
   const upSvg = `<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>`;
   const dnSvg = `<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`;
+  const iconOpts = `<option value="">Icône automatique</option><option value="livre">Livre / Manga</option><option value="boisson">Boisson</option><option value="goûter">Goûter</option><option value="jeu">Jeu de société</option><option value="€">Réduction en €</option><option value="box">Box / Coffret</option><option value="mystère">Offre mystère</option><option value="jeunesse">Jeunesse</option>`;
 
   const duelsTabHtml = `<div class="space-y-4">
-    <p class="text-xs text-stone-600">Utilisez les flèches pour déplacer un duel d'un mois à l'autre.</p>
+    <div class="flex items-center justify-between gap-2">
+      <p class="text-xs text-stone-600">Utilisez les flèches pour déplacer un duel d'un mois à l'autre.</p>
+      <button onclick="toggleNewDuel()" class="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-thot-forest px-3.5 py-2 text-xs font-bold text-white shadow-sm">${ico("plus", "h-4 w-4 text-orange-300")}<span>Créer un duel</span></button>
+    </div>
+
+    ${state.creatingDuel ? `<form onsubmit="createDuel(event)" class="space-y-3 rounded-2xl border-2 border-thot-forest bg-white p-4 shadow-md">
+      <div class="flex justify-between items-center"><h3 class="font-serif text-base font-bold text-thot-forest">Nouveau duel mensuel</h3><button type="button" onclick="toggleNewDuel()" class="text-xs text-stone-500">Fermer</button></div>
+      <div class="grid grid-cols-2 gap-2">
+        <select id="nd-month" class="${inp}">${moisNoms.map((m, i) => `<option value="${i + 1}" ${freeMonth2027 === i + 1 ? "selected" : ""}>${m.charAt(0).toUpperCase() + m.slice(1)}</option>`).join("")}</select>
+        <input id="nd-year" type="number" required value="2027" min="2026" max="2035" class="${inp}" />
+      </div>
+      <div class="space-y-2 rounded-xl border border-blue-100 bg-blue-50/50 p-3">
+        <p class="text-xs font-bold text-thot-forest">Offre 1 (petits points)</p>
+        <div class="grid grid-cols-2 gap-2">
+          <select id="nd-i1" class="${inp}">${iconOpts}</select>
+          <input id="nd-p1" type="number" required min="1" placeholder="Points *" class="${inp}" />
+        </div>
+        <input id="nd-t1" required placeholder="Titre de l'offre 1 *" class="${inp}" />
+        <input id="nd-d1" placeholder="Conditions / description" class="${inp}" />
+      </div>
+      <div class="space-y-2 rounded-xl border border-orange-200 bg-orange-50/50 p-3">
+        <p class="text-xs font-bold text-thot-gold">Offre 2 (plus gros points)</p>
+        <div class="grid grid-cols-2 gap-2">
+          <select id="nd-i2" class="${inp}">${iconOpts}</select>
+          <input id="nd-p2" type="number" required min="1" placeholder="Points *" class="${inp}" />
+        </div>
+        <input id="nd-t2" required placeholder="Titre de l'offre 2 *" class="${inp}" />
+        <input id="nd-d2" placeholder="Conditions / description" class="${inp}" />
+      </div>
+      <button class="w-full rounded-xl bg-thot-gold py-2.5 text-xs font-bold text-white shadow-sm">Enregistrer ce duel</button>
+    </form>` : ""}
+
     ${state.editingReward ? `<form onsubmit="saveReward(event)" class="space-y-3 rounded-xl border-2 border-thot-gold bg-orange-50/70 p-4">
       <div class="flex justify-between items-center"><h3 class="flex items-center gap-1.5 font-bold text-sm text-thot-ink">${ico("edit", "h-4 w-4 text-thot-gold")}<span>Modifier l'offre</span></h3><button type="button" onclick="editReward(null)" class="text-xs text-stone-500">Fermer</button></div>
       <input id="ed-pts" type="number" required value="${state.editingReward.points_cost}" class="${inp}" placeholder="Points" />
@@ -52,6 +85,7 @@ window.renderStaff = async () => {
       <input id="ed-desc" value="${esc(state.editingReward.description || "")}" class="${inp}" placeholder="Description" />
       <button class="w-full rounded-lg bg-thot-forest py-2 text-xs font-bold text-white">Enregistrer l'offre</button>
     </form>` : ""}
+
     ${groups.map((g, idx) => {
       const mNom = moisNoms[g.month - 1];
       const isNext = g.month === nextMonth, isCurr = g.month === (now.getMonth() + 1);
@@ -208,17 +242,33 @@ window.refreshList = async () => {
     </button>`;
   }).join("");
 };
+window.toggleNewDuel = () => { state.creatingDuel = !state.creatingDuel; state.editingReward = null; render(); };
+window.createDuel = async (e) => {
+  e.preventDefault();
+  const m = parseInt(document.getElementById("nd-month").value, 10), y = parseInt(document.getElementById("nd-year").value, 10);
+  const moisNoms = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+  if ((state.allDuels || []).some((r) => r.year === y && r.duel_month === m)) {
+    state.err = `Un duel existe déjà pour ${moisNoms[m - 1]} ${y}. Modifiez-le ou choisissez un autre mois.`;
+    return render();
+  }
+  const { error } = await sb.from("rewards").insert([
+    { icon: document.getElementById("nd-i1").value || "cadeau", title: document.getElementById("nd-t1").value.trim(), description: document.getElementById("nd-d1").value.trim(), points_cost: parseInt(document.getElementById("nd-p1").value, 10), year: y, duel_month: m, sort_order: 1, active: true },
+    { icon: document.getElementById("nd-i2").value || "cadeau", title: document.getElementById("nd-t2").value.trim(), description: document.getElementById("nd-d2").value.trim(), points_cost: parseInt(document.getElementById("nd-p2").value, 10), year: y, duel_month: m, sort_order: 2, active: true }
+  ]);
+  if (error) state.err = frError(error.message);
+  else { state.creatingDuel = false; state.msg = `Duel de ${moisNoms[m - 1]} ${y} créé.`; }
+  render();
+};
 window.swapDuels = async (y1, m1, y2, m2) => {
   state.err = null; state.msg = null; state.editingReward = null;
   const { error } = await sb.rpc("staff_swap_duels", { p_y1: y1, p_m1: m1, p_y2: y2, p_m2: m2 });
-  if (error) state.err = frError(error.message);
-  else state.msg = "Ordre des duels mis à jour.";
+  if (error) state.err = frError(error.message); else state.msg = "Ordre des duels mis à jour.";
   render();
 };
 window.resetCustBday = async () => { if (!state.selected || !confirm(`Réinitialiser l'anniversaire de ${state.selected.full_name} ?`)) return; const { error } = await sb.from("customers").update({ birth_day: null, birth_month: null }).eq("id", state.selected.id); if (error) state.err = frError(error.message); else { state.selected.birth_day = null; state.selected.birth_month = null; state.msg = "Anniversaire réinitialisé."; } render(); };
 window.dismissBackup = () => { const n = new Date(); localStorage.setItem("thot_last_backup_day", `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`); document.getElementById("backup-reminder")?.remove(); };
 window.dismissDuelCheck = () => { const n = new Date(); localStorage.setItem("thot_duel_check_month", `${n.getFullYear()}-${n.getMonth() + 1}`); document.getElementById("duel-reminder")?.remove(); };
-window.editReward = (id) => { state.editingReward = id ? (state.allDuels || []).find((x) => x.id === id) || null : null; render(); };
+window.editReward = (id) => { state.creatingDuel = false; state.editingReward = id ? (state.allDuels || []).find((x) => x.id === id) || null : null; render(); };
 window.saveReward = async (e) => { e.preventDefault(); if (!state.editingReward) return; const { error } = await sb.from("rewards").update({ points_cost: parseInt(document.getElementById("ed-pts").value, 10), title: document.getElementById("ed-title").value.trim(), description: document.getElementById("ed-desc").value.trim() }).eq("id", state.editingReward.id); if (error) state.err = frError(error.message); else { state.editingReward = null; state.msg = "Offre mise à jour."; } render(); };
 window.exportCsv = async () => {
   state.err = null; state.msg = null; let all = [], from = 0;
