@@ -66,8 +66,16 @@
           <div>
             <h1 class="font-serif text-lg font-bold leading-tight">Bouquinerie Thot</h1>
             <p class="text-xs text-gray-500">Fidélité • Bollezeele</p>
-            <p class="text-xs text-gray-500">4 route de Gravelines</p>
-            <p class="text-xs text-gray-500 flex items-center gap-1 mt-0.5">${fbIcon}<span>Facebook : Thot Livres d'occasion</span></p>
+            <p class="text-xs text-gray-500 flex flex-wrap items-center gap-1.5">
+              <span>4 route de Gravelines</span>
+              <a href="https://maps.app.goo.gl/fTKMdUcKA1kM2JWAA" target="_blank" rel="noopener" class="inline-flex items-center rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold text-thot-forest underline">📍 S'y rendre</a>
+            </p>
+            <p class="text-xs mt-0.5">
+              <a href="https://www.bouquinerie-thot.fr/" target="_blank" rel="noopener" class="inline-flex items-center gap-1 font-medium text-thot-forest underline">🌐 Site internet</a>
+            </p>
+            <p class="text-xs mt-0.5">
+              <a href="https://www.facebook.com/Th0tLivre#" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-blue-700 underline">${fbIcon}<span>Facebook : Thot Livres d'occasion</span></a>
+            </p>
           </div>
         </div>
         ${c ? `<div class="flex shrink-0 flex-col items-end gap-1">${c.role === "staff" ? `<button onclick="toggleMode()" class="flex items-center rounded-lg border border-thot-forest px-2.5 py-1 text-xs font-bold text-thot-forest">${state.staffMode ? "Vue Client" : "Vue Caisse"}${bulle}</button>` : ""}<button onclick="logout()" class="rounded-lg border border-stone-300 px-2.5 py-1 text-xs text-gray-600">Déconnexion</button></div>` : ""}
