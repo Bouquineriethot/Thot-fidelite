@@ -25,7 +25,7 @@ window.renderStaff = async () => {
   const nextMonth = (now.getMonth() + 1) % 12 + 1;
   const nextDuels = state.allDuels.filter((r) => r.duel_month === nextMonth);
   const nextSummary = nextDuels.length === 2
-    ? `${nextDuels[0].title} (${nextDuels[0].points_cost} pts) / ${nextDuels[1].title} (${nextDuels[1].points_cost} pts)`
+    ? `${nextDuels[0].title} (${nextDuels[0].points_cost} pts) VS ${nextDuels[1].title} (${nextDuels[1].points_cost} pts)`
     : "Pas encore de duel complet configuré pour ce mois.";
 
   const showBackup = (jour === 1 || jour === 15) && localStorage.getItem("thot_last_backup_day") !== todayKey;
@@ -41,31 +41,31 @@ window.renderStaff = async () => {
   const inp = "w-full rounded-lg border border-[#D1D5DB] bg-white p-2 text-sm outline-none focus:border-thot-forest focus:ring-1 focus:ring-thot-forest";
 
   const duelsTabHtml = `<div class="space-y-4">
-    ${state.editingReward ? `<form onsubmit="saveReward(event)" class="space-y-3 rounded-xl border border-thot-gold bg-thot-paper p-4">
-      <div class="flex justify-between items-center"><h3 class="flex items-center gap-1.5 font-semibold text-sm text-thot-ink">${ico("edit", "h-4 w-4 text-thot-forest")}<span>Modifier l'offre</span></h3><button type="button" onclick="editReward(null)" class="text-xs text-stone-500">Fermer</button></div>
+    ${state.editingReward ? `<form onsubmit="saveReward(event)" class="space-y-3 rounded-xl border-2 border-thot-gold bg-orange-50/70 p-4">
+      <div class="flex justify-between items-center"><h3 class="flex items-center gap-1.5 font-bold text-sm text-thot-ink">${ico("edit", "h-4 w-4 text-thot-gold")}<span>Modifier l'offre</span></h3><button type="button" onclick="editReward(null)" class="text-xs text-stone-500">Fermer</button></div>
       <input id="ed-pts" type="number" required value="${state.editingReward.points_cost}" class="${inp}" placeholder="Points" />
       <input id="ed-title" required value="${esc(state.editingReward.title)}" class="${inp}" placeholder="Titre" />
       <input id="ed-desc" value="${esc(state.editingReward.description || "")}" class="${inp}" placeholder="Description" />
-      <button class="w-full rounded-lg bg-thot-forest py-2 text-xs font-semibold text-white">Enregistrer l'offre</button>
+      <button class="w-full rounded-lg bg-thot-forest py-2 text-xs font-bold text-white">Enregistrer l'offre</button>
     </form>` : ""}
     ${[...duelsByMonth.values()].map((g) => {
       const mNom = moisNoms[g.month - 1];
       const isNext = g.month === nextMonth, isCurr = g.month === (now.getMonth() + 1);
-      return `<div class="rounded-xl border ${isNext ? "border-thot-gold border-t-[3px]" : isCurr ? "border-thot-forest border-t-[3px]" : "border-stone-200"} bg-thot-paper p-4 space-y-2.5 shadow-sm">
+      return `<div class="rounded-2xl border ${isNext ? "border-thot-gold border-t-4" : isCurr ? "border-thot-forest border-t-4" : "border-stone-200"} bg-white p-4 space-y-2.5 shadow-sm">
         <div class="flex items-center justify-between">
-          <h3 class="font-serif text-lg font-bold capitalize">${mNom} ${g.year}</h3>
-          ${isCurr ? `<span class="rounded-full bg-thot-forest px-2.5 py-0.5 text-[10px] font-semibold text-white">En cours</span>` : isNext ? `<span class="rounded-full bg-thot-gold px-2.5 py-0.5 text-[10px] font-semibold text-white">Mois suivant</span>` : ""}
+          <h3 class="font-serif text-lg font-bold capitalize text-thot-forest">${mNom} ${g.year}</h3>
+          ${isCurr ? `<span class="rounded-full bg-thot-forest px-2.5 py-0.5 text-[10px] font-bold text-white">En cours</span>` : isNext ? `<span class="rounded-full bg-thot-gold px-2.5 py-0.5 text-[10px] font-bold text-white">Mois suivant</span>` : ""}
         </div>
-        <div class="divide-y divide-stone-200/70">
+        <div class="divide-y divide-stone-100">
           ${g.items.map((r) => `<div class="flex items-center justify-between gap-2 py-2.5">
             <div class="flex items-start gap-2.5">
-              ${rewardIcon(r, "h-4 w-4 mt-0.5")}
+              ${rewardIcon(r, true)}
               <div>
-                <p class="text-xs font-semibold">${esc(r.title)} <span class="text-thot-forest">(${r.points_cost} pts)</span></p>
+                <p class="text-xs font-bold text-thot-ink">${esc(r.title)} <span class="text-thot-gold">(${r.points_cost} pts)</span></p>
                 <p class="text-[11px] text-stone-500">${esc(r.description || "")}</p>
               </div>
             </div>
-            <button onclick="editReward('${r.id}')" class="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#D1D5DB] bg-white px-2.5 py-1 text-[11px] font-medium text-stone-700">${ico("edit", "h-3 w-3 text-thot-forest")}<span>Modifier</span></button>
+            <button onclick="editReward('${r.id}')" class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#D1D5DB] bg-white px-2.5 py-1 text-[11px] font-semibold text-thot-forest">${ico("edit", "h-3 w-3 text-thot-gold")}<span>Modifier</span></button>
           </div>`).join("")}
         </div>
       </div>`;
@@ -75,45 +75,45 @@ window.renderStaff = async () => {
   const selBday = state.selected?.birth_day && state.selected?.birth_month ? `${state.selected.birth_day} ${moisNoms[state.selected.birth_month - 1]}` : null;
 
   const caisseTabHtml = `<div class="space-y-5">
-    <div id="notif-banner" class="hidden flex items-center gap-2 rounded-xl border border-[#B84A39]/40 bg-red-50 p-3 text-xs font-semibold text-[#B84A39]"></div>
+    <div id="notif-banner" class="hidden flex items-center gap-2 rounded-xl border-2 border-thot-gold bg-orange-50 p-3 text-xs font-bold text-thot-ink"></div>
     <div class="flex flex-wrap gap-2">
-      <button onclick="toggleScan()" class="inline-flex items-center gap-1.5 rounded-lg bg-thot-forest px-3.5 py-2 text-xs font-semibold text-white">${ico("qr", "h-4 w-4 text-white")}<span>${state.scanning ? "Fermer caméra" : "Scanner QR"}</span></button>
-      <button onclick="toggleNewForm()" class="inline-flex items-center gap-1.5 rounded-lg border border-thot-forest bg-white px-3.5 py-2 text-xs font-semibold text-thot-forest">${ico("plus", "h-4 w-4")}<span>Nouveau client</span></button>
-      <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#D1D5DB] bg-white px-3.5 py-2 text-xs font-medium text-stone-700">${ico("upload", "h-4 w-4 text-thot-forest")}<span>Importer CSV</span><input type="file" accept=".csv" onchange="importCsv(event)" class="hidden" /></label>
-      <button onclick="exportCsv()" class="inline-flex items-center gap-1.5 rounded-lg border border-[#D1D5DB] bg-white px-3.5 py-2 text-xs font-medium text-stone-700">${ico("download", "h-4 w-4 text-thot-forest")}<span>Export</span></button>
+      <button onclick="toggleScan()" class="inline-flex items-center gap-1.5 rounded-xl bg-thot-forest px-3.5 py-2.5 text-xs font-bold text-white shadow-sm">${ico("qr", "h-4 w-4 text-orange-300")}<span>${state.scanning ? "Fermer caméra" : "Scanner QR"}</span></button>
+      <button onclick="toggleNewForm()" class="inline-flex items-center gap-1.5 rounded-xl border border-thot-forest bg-white px-3.5 py-2.5 text-xs font-bold text-thot-forest">${ico("plus", "h-4 w-4 text-thot-gold")}<span>Nouveau client</span></button>
+      <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#D1D5DB] bg-white px-3.5 py-2.5 text-xs font-semibold text-stone-700">${ico("upload", "h-4 w-4 text-thot-forest")}<span>Importer CSV</span><input type="file" accept=".csv" onchange="importCsv(event)" class="hidden" /></label>
+      <button onclick="exportCsv()" class="inline-flex items-center gap-1.5 rounded-xl border border-[#D1D5DB] bg-white px-3.5 py-2.5 text-xs font-semibold text-stone-700">${ico("download", "h-4 w-4 text-thot-gold")}<span>Export</span></button>
     </div>
     <div class="${state.scanning ? "" : "hidden"} rounded-xl overflow-hidden bg-black p-2"><div id="qr-reader" class="mx-auto max-w-sm"></div></div>
-    <form id="new-client-form" onsubmit="createClient(event)" class="hidden space-y-3 rounded-xl border border-stone-200 bg-thot-paper p-4">
-      <h3 class="font-serif text-base font-bold">Nouveau client</h3>
+    <form id="new-client-form" onsubmit="createClient(event)" class="hidden space-y-3 rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
+      <h3 class="font-bold text-thot-forest">Nouveau client</h3>
       <div class="grid grid-cols-2 gap-2">
         <input id="nc-first" required placeholder="Prénom *" class="${inp}" />
         <input id="nc-last" required placeholder="Nom *" class="${inp}" />
       </div>
       <input id="nc-email" type="email" required placeholder="Adresse e-mail *" class="${inp}" />
-      <button class="rounded-lg bg-thot-forest px-4 py-2 text-xs font-semibold text-white">Créer la carte</button>
+      <button class="rounded-lg bg-thot-forest px-4 py-2 text-xs font-bold text-white">Créer la carte</button>
     </form>
-    ${state.selected ? `<div class="space-y-4 rounded-xl border border-thot-forest/40 border-t-[3px] border-t-thot-forest bg-thot-paper p-5 shadow-sm">
+    ${state.selected ? `<div class="space-y-4 rounded-2xl border-2 border-thot-forest bg-white p-5 shadow-md">
       <div class="flex justify-between items-start">
         <div>
-          <h3 class="font-serif text-2xl font-bold text-thot-ink">${esc(state.selected.full_name)}</h3>
-          ${vip ? `<span class="mt-1 inline-flex items-center gap-1 rounded-full bg-thot-gold px-2.5 py-0.5 text-[11px] font-semibold text-white">${ico("crown", "h-3 w-3 text-white")}<span>Récompense active : -10 % à vie</span></span>` : ""}
+          <h3 class="font-serif text-xl font-bold text-thot-forest">${esc(state.selected.full_name)}</h3>
+          ${vip ? `<span class="mt-1 inline-flex items-center gap-1 rounded-full bg-thot-gold px-2.5 py-0.5 text-[11px] font-bold text-white">${ico("crown", "h-3 w-3 text-white")}<span>Récompense active : -10 % à vie</span></span>` : ""}
           <p class="text-xs text-stone-500 mt-1">${esc(state.selected.email || state.selected.card_code)}</p>
           ${selBday ? `<p class="flex items-center gap-1.5 text-xs text-stone-700 mt-1">${ico("cake", "h-3.5 w-3.5 text-thot-gold")}<span>Anniversaire : <strong>${selBday}</strong></span> <button type="button" onclick="resetCustBday()" class="ml-1 underline text-[11px] text-stone-500">Réinitialiser</button></p>` : ""}
-          <p class="mt-2 font-serif text-3xl font-bold text-thot-forest">${state.selected.points} <span class="font-sans text-sm font-normal text-stone-600">pts</span></p>
+          <p class="mt-2 text-2xl font-extrabold text-thot-forest">${state.selected.points} <span class="text-sm font-normal text-thot-gold">points</span></p>
         </div>
         <button onclick="clearSelected()" class="text-sm text-stone-400 px-2">✕</button>
       </div>
-      <label class="flex items-start gap-2.5 rounded-lg border ${vip ? "border-thot-gold bg-amber-50/70" : "border-stone-200 bg-white"} p-3 cursor-pointer">
-        <input type="checkbox" ${vip ? "checked" : ""} onchange="toggleVip(this.checked)" class="mt-0.5 h-4 w-4 accent-[#B5892E]" />
-        <div><p class="text-xs font-semibold text-thot-ink">Vos récompenses actives : 10 % à vie</p><p class="text-[11px] text-stone-600 leading-snug mt-0.5">Livres en boutique uniquement : hors promos/offres fidélité, hors jeux et salon de thé, hors déstockage/kilo/sac, hors box/calendriers.</p></div>
+      <label class="flex items-start gap-2.5 rounded-xl border ${vip ? "border-thot-gold bg-orange-50/70" : "border-stone-200 bg-stone-50"} p-3 cursor-pointer">
+        <input type="checkbox" ${vip ? "checked" : ""} onchange="toggleVip(this.checked)" class="mt-0.5 h-4 w-4 accent-[#EA580C]" />
+        <div><p class="text-xs font-bold text-thot-ink">Vos récompenses actives : 10 % à vie</p><p class="text-[11px] text-stone-600 leading-snug mt-0.5">Livres en boutique uniquement : hors promos/offres fidélité, hors jeux et salon de thé, hors déstockage/kilo/sac, hors box/calendriers.</p></div>
       </label>
-      ${state.vouchers.length ? `<div class="space-y-2 rounded-lg border border-thot-gold/50 bg-amber-50/60 p-3">
-        <p class="text-[11px] font-semibold uppercase tracking-wider text-thot-gold">Bons à valider</p>
+      ${state.vouchers.length ? `<div class="space-y-2 rounded-xl border border-orange-200 bg-orange-50 p-3">
+        <p class="text-xs font-bold uppercase text-thot-gold">Bons à valider</p>
         ${state.vouchers.map((v) => `<div class="flex items-center justify-between gap-2">
           <div><span class="text-sm font-semibold">${esc(v.reward_title)}</span><p class="font-mono text-[11px] text-stone-600">${esc(v.code)} • ${new Date(v.created_at).toLocaleDateString("fr-FR")}${v.points_cost ? " • " + v.points_cost + " pts" : ""}</p></div>
           <div class="flex shrink-0 gap-1.5">
-            <button onclick="useVoucher('${v.id}')" class="rounded-md bg-thot-forest px-3 py-1.5 text-xs font-semibold text-white">Valider</button>
-            <button onclick="cancelVoucher('${v.id}')" class="rounded-md border border-[#B84A39]/40 bg-white px-2.5 py-1.5 text-xs font-medium text-[#B84A39]">Annuler</button>
+            <button onclick="useVoucher('${v.id}')" class="rounded-lg bg-thot-forest px-3 py-1.5 text-xs font-bold text-white">Valider</button>
+            <button onclick="cancelVoucher('${v.id}')" class="rounded-lg border border-red-300 bg-white px-2.5 py-1.5 text-xs font-bold text-red-700">Annuler</button>
           </div>
         </div>`).join("")}</div>` : ""}
       <div class="space-y-2">
@@ -123,42 +123,42 @@ window.renderStaff = async () => {
         </div>
         <div class="flex items-center justify-between text-xs">
           <label class="flex items-center gap-1.5 text-stone-600"><input id="pts-direct" type="checkbox" onchange="updatePreview()" /> Saisir en points directs</label>
-          <span id="pts-preview" class="font-semibold text-thot-forest"></span>
+          <span id="pts-preview" class="font-bold text-thot-gold"></span>
         </div>
         <div class="flex gap-2">
-          <button type="button" onclick="adjustPoints(1)" class="flex-1 rounded-lg bg-thot-forest px-4 py-2 text-xs font-semibold text-white">+ Créditer</button>
-          <button type="button" onclick="adjustPoints(-1)" class="flex-1 rounded-lg border border-[#B84A39]/40 bg-white px-4 py-2 text-xs font-semibold text-[#B84A39]">− Retirer</button>
+          <button type="button" onclick="adjustPoints(1)" class="flex-1 rounded-lg bg-thot-forest px-4 py-2 text-sm font-bold text-white">+ Créditer</button>
+          <button type="button" onclick="adjustPoints(-1)" class="flex-1 rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-sm font-bold text-red-700">− Retirer</button>
         </div>
       </div>
       <div class="pt-3 border-t border-stone-200">
-        <p class="text-[11px] font-semibold uppercase tracking-wider text-stone-500 mb-2">Historique du client</p>
-        <div class="max-h-48 overflow-y-auto divide-y divide-stone-100 rounded-lg border border-stone-200 bg-white">
+        <p class="text-xs font-bold uppercase text-stone-500 mb-2">Historique du client</p>
+        <div class="max-h-48 overflow-y-auto divide-y divide-stone-100 rounded-xl border border-stone-200 bg-stone-50">
           ${!txs.length ? `<p class="p-3 text-xs text-stone-500">Aucun mouvement.</p>` : txs.map((t) => `<div class="flex items-center justify-between px-3 py-2 text-xs">
             <div><p class="font-medium">${esc(t.reason)}</p><p class="text-[10px] text-stone-400">${new Date(t.created_at).toLocaleDateString("fr-FR")}</p></div>
-            <span class="font-semibold ${t.points_delta >= 0 ? "text-thot-forest" : "text-[#B84A39]"}">${t.points_delta >= 0 ? "+" + t.points_delta : t.points_delta} pts</span>
+            <span class="font-bold ${t.points_delta >= 0 ? "text-thot-forest" : "text-thot-gold"}">${t.points_delta >= 0 ? "+" + t.points_delta : t.points_delta} pts</span>
           </div>`).join("")}
         </div>
       </div>
-      ${state.selected.role !== "staff" ? `<button type="button" onclick="deleteCust()" class="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#B84A39]/30 py-2 text-xs font-medium text-[#B84A39] hover:bg-red-50">${ico("trash", "h-3.5 w-3.5")}<span>Supprimer cette fiche client</span></button>` : ""}
+      ${state.selected.role !== "staff" ? `<button type="button" onclick="deleteCust()" class="flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-200 py-2 text-xs font-semibold text-red-600 hover:bg-red-50">${ico("trash", "h-3.5 w-3.5")}<span>Supprimer cette fiche client</span></button>` : ""}
     </div>` : ""}
     <div class="space-y-2">
       <input id="search-input" placeholder="Chercher nom, e-mail ou code..." value="${esc(state.searchQuery)}" oninput="onSearch(this.value)" class="${inp}" />
-      <div id="staff-list" class="divide-y divide-stone-100 rounded-xl border border-stone-200 bg-thot-paper"></div>
+      <div id="staff-list" class="divide-y divide-stone-100 rounded-xl border border-stone-200 bg-white"></div>
     </div>
   </div>`;
 
   appEl.innerHTML = headerHtml() + flashHtml() + `<div class="space-y-4">
-    ${showBackup ? `<div id="backup-reminder" class="flex items-center justify-between gap-2 rounded-xl border border-thot-forest/40 bg-thot-paper p-3 text-xs text-thot-ink">
-      <div class="flex items-center gap-2">${ico("download", "h-4 w-4 text-thot-forest")}<span><strong>Rappel sauvegarde (${jour === 1 ? "1er" : "15"} du mois) :</strong> téléchargez une copie de vos clients.</span></div>
-      <div class="flex shrink-0 gap-1.5"><button onclick="exportCsv()" class="rounded-md bg-thot-forest px-2.5 py-1 font-semibold text-white">Exporter</button><button onclick="dismissBackup()" class="px-1.5 text-stone-400">✕</button></div>
+    ${showBackup ? `<div id="backup-reminder" class="flex items-center justify-between gap-2 rounded-xl border-2 border-blue-300 bg-blue-50 p-3 text-xs text-thot-forest">
+      <div class="flex items-center gap-2">${ico("download", "h-4 w-4 text-thot-gold")}<span><strong>Rappel sauvegarde (${jour === 1 ? "1er" : "15"} du mois) :</strong> téléchargez une copie de vos clients.</span></div>
+      <div class="flex shrink-0 gap-1.5"><button onclick="exportCsv()" class="rounded-lg bg-thot-forest px-2.5 py-1.5 font-bold text-white">Exporter</button><button onclick="dismissBackup()" class="px-1.5 text-stone-500">✕</button></div>
     </div>` : ""}
-    ${showDuelCheck ? `<div id="duel-reminder" class="rounded-xl border border-thot-gold bg-thot-paper p-3 text-xs text-thot-ink space-y-2">
-      <div><strong>Rappel du 20 :</strong> vérifiez le duel de <strong>${moisNoms[nextMonth - 1]}</strong> :<br/><span class="text-[11px] text-stone-600">${esc(nextSummary)}</span></div>
-      <div class="flex gap-2"><button onclick="setCaisseTab('duels')" class="rounded-md bg-thot-forest px-3 py-1 font-semibold text-white">Voir / Modifier</button><button onclick="dismissDuelCheck()" class="rounded-md border border-stone-300 bg-white px-3 py-1 text-stone-600">C'est bon</button></div>
+    ${showDuelCheck ? `<div id="duel-reminder" class="rounded-xl border-2 border-thot-gold bg-orange-50 p-3 text-xs text-thot-ink space-y-2">
+      <div><strong>Rappel du 20 :</strong> vérifiez le duel de <strong>${moisNoms[nextMonth - 1]}</strong> :<br/><span class="text-[11px] text-stone-700">${esc(nextSummary)}</span></div>
+      <div class="flex gap-2"><button onclick="setCaisseTab('duels')" class="rounded-lg bg-thot-forest px-3 py-1 font-bold text-white">Voir / Modifier</button><button onclick="dismissDuelCheck()" class="rounded-lg border border-stone-300 bg-white px-3 py-1 font-semibold text-stone-600">C'est bon</button></div>
     </div>` : ""}
     <div class="flex border-b border-stone-300">
-      <button onclick="setCaisseTab('caisse')" class="flex flex-1 items-center justify-center gap-1.5 border-b-2 pb-2.5 pt-1 text-xs font-semibold ${cTab === "caisse" ? "border-thot-forest text-thot-forest" : "border-transparent text-stone-500"}">${ico("store", "h-3.5 w-3.5")}<span>Caisse</span></button>
-      <button onclick="setCaisseTab('duels')" class="flex flex-1 items-center justify-center gap-1.5 border-b-2 pb-2.5 pt-1 text-xs font-semibold ${cTab === "duels" ? "border-thot-forest text-thot-forest" : "border-transparent text-stone-500"}">${ico("calendar", "h-3.5 w-3.5")}<span>Prochains duels</span></button>
+      <button onclick="setCaisseTab('caisse')" class="flex flex-1 items-center justify-center gap-1.5 border-b-2 pb-2.5 pt-1 text-xs font-bold ${cTab === "caisse" ? "border-thot-gold text-thot-forest" : "border-transparent text-stone-500"}">${ico("store", `h-3.5 w-3.5 ${cTab === "caisse" ? "text-thot-gold" : ""}`)}<span>Caisse</span></button>
+      <button onclick="setCaisseTab('duels')" class="flex flex-1 items-center justify-center gap-1.5 border-b-2 pb-2.5 pt-1 text-xs font-bold ${cTab === "duels" ? "border-thot-gold text-thot-forest" : "border-transparent text-stone-500"}">${ico("calendar", `h-3.5 w-3.5 ${cTab === "duels" ? "text-thot-gold" : ""}`)}<span>Prochains duels</span></button>
     </div>
     ${cTab === "duels" ? duelsTabHtml : caisseTabHtml}
   </div>`;
@@ -175,7 +175,7 @@ window.refreshList = async () => {
   (actV || []).forEach((v) => { if (!activeMap.has(v.customer_id)) activeMap.set(v.customer_id, v.reward_title); });
   state.activeCount = (actV || []).length;
   const banner = document.getElementById("notif-banner");
-  if (banner) { if (state.activeCount > 0) { banner.classList.remove("hidden"); banner.innerHTML = `${ico("bell", "h-4 w-4 text-[#B84A39]")}<span>${state.activeCount} bon${state.activeCount > 1 ? "s" : ""} en attente en caisse (en haut de liste).</span>`; } else banner.classList.add("hidden"); }
+  if (banner) { if (state.activeCount > 0) { banner.classList.remove("hidden"); banner.innerHTML = `${ico("bell", "h-4 w-4 text-thot-gold")}<span>${state.activeCount} bon${state.activeCount > 1 ? "s" : ""} en attente en caisse (en haut de liste).</span>`; } else banner.classList.add("hidden"); }
   let req = sb.from("customers").select("*").order("created_at", { ascending: false }).limit(20);
   if (q) req = sb.from("customers").select("*").or(`full_name.ilike.%${q}%,email.ilike.%${q}%,card_code.ilike.%${q}%,phone.ilike.%${q}%`).limit(20);
   const { data: list } = await req;
@@ -189,10 +189,10 @@ window.refreshList = async () => {
   const box = document.getElementById("staff-list");
   if (box) box.innerHTML = rows.map((c) => {
     const bon = activeMap.get(c.id);
-    return `<button onclick="selectCust('${c.id}')" class="flex w-full items-center justify-between px-4 py-3 text-left ${bon ? "bg-amber-50/70 hover:bg-amber-100/50" : "hover:bg-stone-50"}">
-      <div><div class="flex items-center gap-2"><p class="font-medium text-thot-ink">${esc(c.full_name)}</p>${c.vip_lifetime ? `<span class="inline-flex items-center gap-0.5 rounded bg-thot-gold/20 px-1.5 py-0.5 text-[10px] font-semibold text-thot-gold">${ico("crown", "h-3 w-3")}<span>-10%</span></span>` : ""}${bon ? `<span class="h-2 w-2 rounded-full bg-[#B84A39]"></span>` : ""}</div>
-      <p class="text-xs ${bon ? "font-medium text-thot-gold" : "text-stone-500"}">${bon ? esc(bon) : esc(c.email || c.card_code)}</p></div>
-      <span class="font-serif text-sm font-bold text-thot-forest">${c.points} pts</span>
+    return `<button onclick="selectCust('${c.id}')" class="flex w-full items-center justify-between px-4 py-3 text-left ${bon ? "bg-orange-50/70 hover:bg-orange-100/60" : "hover:bg-stone-50"}">
+      <div><div class="flex items-center gap-2"><p class="font-semibold text-thot-ink">${esc(c.full_name)}</p>${c.vip_lifetime ? `<span class="inline-flex items-center gap-0.5 rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-thot-gold">${ico("crown", "h-3 w-3")}<span>-10%</span></span>` : ""}${bon ? `<span class="h-2.5 w-2.5 rounded-full bg-thot-gold"></span>` : ""}</div>
+      <p class="text-xs ${bon ? "font-semibold text-thot-gold" : "text-stone-500"}">${bon ? esc(bon) : esc(c.email || c.card_code)}</p></div>
+      <span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-thot-forest">${c.points} pts</span>
     </button>`;
   }).join("");
 };
