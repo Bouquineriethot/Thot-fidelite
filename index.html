@@ -56,6 +56,22 @@
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const qrSvg = (t, px = 86) => { const q = window.qrcode(0, "M"); q.addData(t); q.make(); return q.createSvgTag({ scalable: true }).replace("<svg ", `<svg style="width:${px}px;height:${px}px" `); };
 
+    const MSG_AUCUN_COMPTE = "Vous n'avez pas encore de compte. Vérifiez votre e-mail ou créez un compte fidélité en boutique.";
+
+    function frError(m) {
+      if (!m) return "Une erreur est survenue.";
+      const s = m.toLowerCase();
+      if (s.includes("invalid login credentials")) return "E-mail ou mot de passe incorrect.";
+      if (s.includes("already registered")) return "Cet e-mail est protégé par un mot de passe (Accès Caisse) ou un ancien code.";
+      if (s.includes("database error saving new user") || s.includes("caisse")) return MSG_AUCUN_COMPTE;
+      if (s.includes("email not confirmed")) return "Désactivez la confirmation par e-mail dans la base de données.";
+      return m;
+    }
+
+    const fbIcon = `<svg class="h-3.5 w-3.5 text-thot-gold shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.84 3.44 8.87 8 9.8V15H8v-3h2V9.5C10 7.57 11.57 6 13.5 6H16v3h-2c-.55 0-1 .45-1 1v2h3v3h-3v6.95c5.05-.5 9-4.76 9-9.95z"/></svg>`;
+    const pillCls = "inline-flex items-center gap-1.5 rounded-md bg-blue-50 border border-blue-200 px-2 py-0.5 text-[11px] font-semibold text-thot-forest no-underline hover:bg-blue-100";
+    const inputCls = "w-full rounded-lg border border-[#D1D5DB] bg-white px-3.5 py-2.5 text-sm text-thot-ink outline-none focus:border-thot-forest focus:ring-1 focus:ring-thot-forest";
+
     const ICONS = {
       "map-pin": `<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>`,
       "globe": `<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>`,
@@ -107,19 +123,6 @@
       else if (s.includes("avent") || s.includes("🎄")) { n = "bookmark"; bg = "bg-orange-100 text-thot-gold"; }
       return badge ? `<span class="inline-flex h-8 w-8 items-center justify-center rounded-lg ${bg}">${window.ico(n, "h-4 w-4")}</span>` : window.ico(n, "h-4 w-4 text-thot-gold");
     };
-
-    function frError(m) {
-      if (!m) return "Une erreur est survenue.";
-      const s = m.toLowerCase();
-      if (s.includes("invalid login credentials")) return "E-mail ou mot de passe incorrect.";
-      if (s.includes("already registered")) return "Cet e-mail est protégé par un mot de passe (Accès Caisse) ou un ancien code.";
-      if (s.includes("database error saving new user") || s.includes("caisse")) return "Aucun compte trouvé pour cet e-mail. Demandez votre inscription à la caisse en boutique.";
-      if (s.includes("email not confirmed")) return "Désactivez la confirmation par e-mail dans la base de données.";
-      return m;
-    }
-
-    const pillCls = "inline-flex items-center gap-1.5 rounded-md bg-blue-50 border border-blue-200 px-2 py-0.5 text-[11px] font-semibold text-thot-forest no-underline hover:bg-blue-100";
-    const inputCls = "w-full rounded-lg border border-[#D1D5DB] bg-white px-3.5 py-2.5 text-sm text-thot-ink outline-none focus:border-thot-forest focus:ring-1 focus:ring-thot-forest";
 
     const headerHtml = () => {
       const c = state.customer;
@@ -189,8 +192,10 @@
         const { data, error } = await sb.from("customers").select("*").eq("auth_user_id", session.user.id).maybeSingle();
         if (error || !data) {
           loadedOnce = true;
-          appEl.innerHTML = headerHtml() + `<div class="p-4 bg-red-50 rounded-xl text-sm text-red-800 space-y-2"><p>${esc(error?.message || "Fiche client introuvable.")}</p><button onclick="logout()" class="underline font-bold">Se déconnecter</button></div>`;
-          return;
+          state.err = error ? frError(error.message) : MSG_AUCUN_COMPTE;
+          state.customer = null;
+          if (!error && !data) await sb.auth.signOut().catch(() => {});
+          return render();
         }
         if (state.authTab === "staff" && data.role !== "staff") { await sb.auth.signOut(); state.customer = null; state.err = "Accès refusé : ce compte n'a pas accès à la caisse."; return render(); }
         state.customer = data;
