@@ -71,6 +71,8 @@ window.renderStaff = async () => {
     }).join("")}
   </div>`;
 
+  const selBday = state.selected?.birth_day && state.selected?.birth_month ? `${state.selected.birth_day} ${moisNoms[state.selected.birth_month - 1]}` : null;
+
   const caisseTabHtml = `<div class="space-y-5">
     <div id="notif-banner" class="hidden rounded-xl border-2 border-red-400 bg-red-50 p-3 text-xs font-bold text-red-900"></div>
     <div class="flex flex-wrap gap-2">
@@ -95,6 +97,7 @@ window.renderStaff = async () => {
           <h3 class="font-serif text-xl font-bold">${esc(state.selected.full_name)}</h3>
           ${vip ? `<span class="mt-1 inline-block rounded-full bg-amber-300 px-2.5 py-0.5 text-xs font-bold text-thot-ink">👑 Récompense active : -10 % à vie</span>` : ""}
           <p class="text-xs text-gray-500 mt-1">${esc(state.selected.email || state.selected.card_code)}</p>
+          ${selBday ? `<p class="text-xs text-pink-800 mt-1">🎂 Anniversaire : <strong>${selBday}</strong> <button type="button" onclick="resetCustBday()" class="ml-1 underline text-[11px] text-gray-500">Réinitialiser</button></p>` : ""}
           <p class="mt-2 text-2xl font-extrabold text-thot-forest">${state.selected.points} points</p>
         </div>
         <button onclick="clearSelected()" class="text-sm text-gray-400 px-2">✕</button>
@@ -192,44 +195,19 @@ window.refreshList = async () => {
     </button>`;
   }).join("");
 };
+window.resetCustBday = async () => { if (!state.selected || !confirm(`Réinitialiser l'anniversaire de ${state.selected.full_name} ?`)) return; const { error } = await sb.from("customers").update({ birth_day: null, birth_month: null }).eq("id", state.selected.id); if (error) state.err = frError(error.message); else { state.selected.birth_day = null; state.selected.birth_month = null; state.msg = "Anniversaire réinitialisé : le client peut le saisir de nouveau."; } render(); };
 window.dismissBackup = () => { const n = new Date(); localStorage.setItem("thot_last_backup_day", `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`); document.getElementById("backup-reminder")?.remove(); };
 window.dismissDuelCheck = () => { const n = new Date(); localStorage.setItem("thot_duel_check_month", `${n.getFullYear()}-${n.getMonth() + 1}`); document.getElementById("duel-reminder")?.remove(); };
 window.editReward = (id) => { state.editingReward = id ? (state.allDuels || []).find((x) => x.id === id) || null : null; render(); };
-window.saveReward = async (e) => {
-  e.preventDefault();
-  if (!state.editingReward) return;
-  const { error } = await sb.from("rewards").update({
-    icon: document.getElementById("ed-icon").value.trim(),
-    points_cost: parseInt(document.getElementById("ed-pts").value, 10),
-    title: document.getElementById("ed-title").value.trim(),
-    description: document.getElementById("ed-desc").value.trim()
-  }).eq("id", state.editingReward.id);
-  if (error) state.err = frError(error.message);
-  else { state.editingReward = null; state.msg = "Offre mise à jour !"; }
-  render();
-};
+window.saveReward = async (e) => { e.preventDefault(); if (!state.editingReward) return; const { error } = await sb.from("rewards").update({ icon: document.getElementById("ed-icon").value.trim(), points_cost: parseInt(document.getElementById("ed-pts").value, 10), title: document.getElementById("ed-title").value.trim(), description: document.getElementById("ed-desc").value.trim() }).eq("id", state.editingReward.id); if (error) state.err = frError(error.message); else { state.editingReward = null; state.msg = "Offre mise à jour !"; } render(); };
 window.exportCsv = async () => {
-  state.err = null; state.msg = null;
-  let all = [], from = 0;
-  while (true) {
-    const { data, error } = await sb.from("customers").select("full_name,email,phone,card_code,points,vip_lifetime,role,created_at").order("full_name").range(from, from + 999);
-    if (error) { state.err = frError(error.message); return render(); }
-    all = all.concat(data || []);
-    if (!data || data.length < 1000) break;
-    from += 1000;
-  }
+  state.err = null; state.msg = null; let all = [], from = 0;
+  while (true) { const { data, error } = await sb.from("customers").select("full_name,email,phone,card_code,points,vip_lifetime,role,created_at").order("full_name").range(from, from + 999); if (error) { state.err = frError(error.message); return render(); } all = all.concat(data || []); if (!data || data.length < 1000) break; from += 1000; }
   const rows = all.map((c) => ({ Nom: c.full_name, Email: c.email || "", Telephone: c.phone || "", Code_Carte: c.card_code, Points: c.points, VIP_10_pourcent: c.vip_lifetime ? "Oui" : "Non", Role: c.role, Date_Creation: new Date(c.created_at).toLocaleDateString("fr-FR") }));
   const csv = "\uFEFF" + window.Papa.unparse(rows, { delimiter: ";" });
-  const a = document.createElement("a");
-  const n = new Date();
-  const d = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
-  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
-  a.download = `sauvegarde-thot-${d}.csv`;
-  a.click();
-  URL.revokeObjectURL(a.href);
-  localStorage.setItem("thot_last_backup_day", `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`);
-  state.msg = `Sauvegarde téléchargée (${all.length} fiches) !`;
-  render();
+  const a = document.createElement("a"); const n = new Date(); const d = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" })); a.download = `sauvegarde-thot-${d}.csv`; a.click(); URL.revokeObjectURL(a.href);
+  localStorage.setItem("thot_last_backup_day", `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`); state.msg = `Sauvegarde téléchargée (${all.length} fiches) !`; render();
 };
 window.toggleVip = async (chk) => { const { error } = await sb.from("customers").update({ vip_lifetime: chk }).eq("id", state.selected.id); if (error) state.err = frError(error.message); else { state.selected.vip_lifetime = chk; state.msg = chk ? "👑 -10 % à vie activé !" : "-10 % à vie désactivé."; } render(); };
 window.updatePreview = () => { const n = parseFloat((document.getElementById("pts-val")?.value || "").replace(",", ".")), d = document.getElementById("pts-direct")?.checked, o = document.getElementById("pts-preview"); if (!o) return; o.textContent = !isNaN(n) && n > 0 ? `= ${d ? Math.floor(n) : Math.floor(n * 5)} points` : ""; };
