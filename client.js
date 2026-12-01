@@ -32,6 +32,8 @@ window.renderCustomer = async () => {
 
   const usedIds = new Set(vouchers.filter((v) => v.status !== "cancelled").map((v) => v.reward_id));
   const usedDuelThisMonth = duelOffers.some((r) => usedIds.has(r.id));
+  const hasBday = !!(c.birth_day && c.birth_month);
+  const isBirthdayToday = hasBday && c.birth_day === now.getDate() && c.birth_month === (now.getMonth() + 1);
   const usedBirthdayThisYear = vouchers.some((v) => v.status === "used" && (v.code || "").startsWith("ANNIV-") && new Date(v.created_at).getFullYear() === now.getFullYear());
   const estInstalle = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone;
 
@@ -54,13 +56,42 @@ window.renderCustomer = async () => {
       </div>
       <div class="rounded-xl bg-white p-1.5">${qrSvg(activeBirthday.code, 64)}</div>
     </div>`
-  : usedBirthdayThisYear ? `<div class="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs text-gray-500">🎂 Offre anniversaire déjà utilisée cette année.</div>`
-  : `<div class="flex items-center justify-between gap-3 rounded-2xl border-2 border-pink-200 bg-pink-50/70 p-4 shadow-sm">
+  : (isBirthdayToday && !usedBirthdayThisYear) ? `
+    <div class="flex items-center justify-between gap-3 rounded-2xl border-2 border-pink-300 bg-pink-50 p-4 shadow-sm">
       <div>
-        <p class="font-serif text-sm font-bold text-pink-950">🎂 C'est mon anniversaire !</p>
-        <p class="text-[11px] text-pink-900/80">Formule Goûter Malin offerte le jour exact de votre anniversaire (sur présentation d'une pièce d'identité au nom du compte).</p>
+        <p class="font-serif text-sm font-bold text-pink-950">🎂 Joyeux anniversaire !</p>
+        <p class="text-[11px] text-pink-900/80">Votre Formule Goûter Malin vous attend aujourd'hui (sur présentation d'une pièce d'identité au nom du compte).</p>
       </div>
       <button onclick="claimBirthday()" class="shrink-0 rounded-xl bg-pink-700 px-3.5 py-2 text-xs font-bold text-white">Activer</button>
+    </div>`
+  : (isBirthdayToday && usedBirthdayThisYear) ? `<div class="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs text-gray-500">🎂 Offre anniversaire utilisée aujourd'hui.</div>` : "";
+
+  const bdaySetupHtml = hasBday ? `
+    <div class="flex items-center justify-between rounded-xl border border-stone-200 bg-white px-4 py-3 text-xs">
+      <span class="font-semibold text-gray-700">🎂 Anniversaire enregistré</span>
+      <span class="font-bold text-thot-forest">${c.birth_day} ${moisNoms[c.birth_month - 1]}</span>
+    </div>`
+  : `<div class="rounded-2xl border-2 border-pink-200 bg-pink-50/70 p-4 shadow-sm space-y-3">
+      <div>
+        <p class="font-serif text-sm font-bold text-pink-950">🎂 Renseignez votre jour d'anniversaire</p>
+        <p class="text-[11px] text-pink-900/80 mt-0.5">Pour recevoir une surprise le jour de votre anniversaire !</p>
+      </div>
+      <button type="button" onclick="document.getElementById('bday-form').classList.toggle('hidden')" class="w-full rounded-xl bg-pink-700 py-2.5 text-xs font-bold text-white">
+        Renseigner mon jour d'anniversaire
+      </button>
+      <form id="bday-form" onsubmit="saveBirthday(event)" class="hidden space-y-2 pt-1">
+        <div class="grid grid-cols-2 gap-2">
+          <select id="bd-day" required class="rounded-lg border border-pink-200 bg-white p-2 text-xs">
+            <option value="">Jour...</option>
+            ${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join("")}
+          </select>
+          <select id="bd-month" required class="rounded-lg border border-pink-200 bg-white p-2 text-xs">
+            <option value="">Mois...</option>
+            ${moisNoms.map((m, i) => `<option value="${i + 1}">${m.charAt(0).toUpperCase() + m.slice(1)}</option>`).join("")}
+          </select>
+        </div>
+        <button class="w-full rounded-lg bg-thot-forest py-2 text-xs font-bold text-white">Enregistrer</button>
+      </form>
     </div>`;
 
   const regularVouchersHtml = regularVouchers.length ? `
@@ -171,6 +202,7 @@ window.renderCustomer = async () => {
       </p>
     </div>` : ""}
 
+    ${bdaySetupHtml}
     ${birthdayBlockHtml}
     ${regularVouchersHtml}
   `;
@@ -204,6 +236,19 @@ window.renderCustomer = async () => {
       ${flashHtml()}
       <div class="space-y-5">${tab === "offres" ? offresHtml : tab === "agenda" ? agendaHtml : profilHtml}</div>
     </div>`;
+};
+
+window.saveBirthday = async (e) => {
+  e.preventDefault();
+  const d = parseInt(document.getElementById("bd-day").value, 10);
+  const m = parseInt(document.getElementById("bd-month").value, 10);
+  const moisNoms = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+  if (!d || !m || !confirm(`Confirmer votre anniversaire le ${d} ${moisNoms[m - 1]} ?\n(Une fois enregistré, seule la caisse pourra le corriger en cas d'erreur.)`)) return;
+  state.msg = null; state.err = null;
+  const { error } = await sb.rpc("set_my_birthday", { p_day: d, p_month: m });
+  if (error) state.err = frError(error.message);
+  else state.msg = `🎂 Anniversaire enregistré pour le ${d} ${moisNoms[m - 1]} !`;
+  await loadProfile();
 };
 
 window.redeemReward = async (id) => {
