@@ -135,6 +135,14 @@ window.renderCustomer = async () => {
     </section>` : ""}
   `;
 
+  const agendaHtml = `
+    <div class="rounded-2xl border border-stone-200 bg-white p-8 text-center shadow-sm space-y-2">
+      <p class="text-3xl">👀</p>
+      <h3 class="font-serif text-lg font-bold text-thot-forest">Agenda des événements</h3>
+      <p class="text-sm text-gray-500">Arrive bientôt... 👀</p>
+    </div>
+  `;
+
   const profilHtml = `
     ${!estInstalle ? `<button onclick="installApp()" class="w-full rounded-xl border border-thot-gold bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-900 shadow-sm">
       📲 Installer l'application sur mon écran d'accueil
@@ -181,17 +189,20 @@ window.renderCustomer = async () => {
         </div>
       </div>
 
-      <div class="grid grid-cols-2 gap-2 rounded-xl bg-stone-200/70 p-1">
-        <button onclick="setClientTab('offres')" class="rounded-lg py-2 text-xs font-bold ${tab === "offres" ? "bg-white text-thot-forest shadow-sm" : "text-gray-600"}">
-          🎁 Offres${activeVouchers.length ? ` <span class="ml-1 inline-block rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] text-white">${activeVouchers.length}</span>` : ""}
+      <div class="grid grid-cols-3 gap-1.5 rounded-xl bg-stone-200/70 p-1">
+        <button onclick="setClientTab('offres')" class="rounded-lg py-2 text-[11px] font-bold ${tab === "offres" ? "bg-white text-thot-forest shadow-sm" : "text-gray-600"}">
+          🎁 Offres${activeVouchers.length ? ` <span class="ml-0.5 inline-block rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] text-white">${activeVouchers.length}</span>` : ""}
         </button>
-        <button onclick="setClientTab('profil')" class="rounded-lg py-2 text-xs font-bold ${tab === "profil" ? "bg-white text-thot-forest shadow-sm" : "text-gray-600"}">
+        <button onclick="setClientTab('agenda')" class="rounded-lg py-2 text-[11px] font-bold ${tab === "agenda" ? "bg-white text-thot-forest shadow-sm" : "text-gray-600"}">
+          📅 Agenda
+        </button>
+        <button onclick="setClientTab('profil')" class="rounded-lg py-2 text-[11px] font-bold ${tab === "profil" ? "bg-white text-thot-forest shadow-sm" : "text-gray-600"}">
           👤 Mon Profil
         </button>
       </div>
 
       ${flashHtml()}
-      <div class="space-y-5">${tab === "offres" ? offresHtml : profilHtml}</div>
+      <div class="space-y-5">${tab === "offres" ? offresHtml : tab === "agenda" ? agendaHtml : profilHtml}</div>
     </div>`;
 };
 
