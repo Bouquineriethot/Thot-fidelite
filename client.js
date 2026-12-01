@@ -130,7 +130,7 @@ window.renderCustomer = async () => {
         </div>
         <p class="mt-2.5 font-serif text-sm font-bold leading-snug text-thot-ink">${esc(r.title)}</p>
         <p class="mt-1 text-[11px] text-stone-600 leading-snug">${esc(r.description || "")}</p>
-        ${!isDuel ? `<p class="mt-1.5 text-[11px] font-bold text-thot-gold">Valable jusqu'au 31/12/2027</p>` : ""}
+        ${!isDuel ? `<p class="mt-1.5 text-[11px] font-bold text-thot-gold">Vous avez jusqu'au 31/12/2027 pour atteindre ce palier !</p>` : ""}
       </div>
       <div class="mt-4 space-y-2">
         <div class="h-2 w-full overflow-hidden rounded-full bg-stone-200">
@@ -222,7 +222,7 @@ window.renderCustomer = async () => {
       <div class="flex items-center justify-between gap-3 rounded-2xl bg-gradient-to-r from-[#1B2E59] to-[#1E3A8A] px-4 py-3 text-white shadow">
         <div>
           <p class="text-[11px] text-blue-200">Vos points • 1 € = 5 pts</p>
-          <p class="text-2xl font-extrabold text-orange-300 leading-tight">${c.points} <span class="text-sm font-normal text-white">pts</span></p>
+          <p class="font-serif text-2xl font-extrabold text-orange-300 leading-tight">${c.points} <span class="font-sans text-sm font-normal text-white">pts</span></p>
         </div>
         <div class="text-right">
           <p class="text-xs font-semibold text-blue-50">${esc(c.full_name)}</p>
