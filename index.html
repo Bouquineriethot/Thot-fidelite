@@ -55,7 +55,8 @@
       return m;
     }
 
-    const fbIcon = `<svg class="h-3.5 w-3.5 text-blue-600 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.84 3.44 8.87 8 9.8V15H8v-3h2V9.5C10 7.57 11.57 6 13.5 6H16v3h-2c-.55 0-1 .45-1 1v2h3v3h-3v6.95c5.05-.5 9-4.76 9-9.95z"/></svg>`;
+    const fbIcon = `<svg class="h-3.5 w-3.5 text-thot-forest shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.84 3.44 8.87 8 9.8V15H8v-3h2V9.5C10 7.57 11.57 6 13.5 6H16v3h-2c-.55 0-1 .45-1 1v2h3v3h-3v6.95c5.05-.5 9-4.76 9-9.95z"/></svg>`;
+    const pillCls = "inline-flex items-center gap-1 rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-semibold text-thot-forest no-underline hover:bg-emerald-100";
 
     const headerHtml = () => {
       const c = state.customer;
@@ -63,19 +64,17 @@
       return `<header class="mb-6 flex items-start justify-between gap-2">
         <div class="flex items-start gap-2.5">
           <img src="./logo.png" alt="T" class="h-11 w-11 rounded-xl object-cover border border-stone-200 bg-thot-forest text-white shrink-0" />
-          <div>
-            <h1 class="font-serif text-lg font-bold leading-tight">Bouquinerie Thot</h1>
-            <p class="text-xs text-gray-500">Fidélité • Bollezeele</p>
+          <div class="space-y-1">
+            <div>
+              <h1 class="font-serif text-lg font-bold leading-tight">Bouquinerie Thot</h1>
+              <p class="text-xs text-gray-500">Fidélité • Bollezeele</p>
+            </div>
             <p class="text-xs text-gray-500 flex flex-wrap items-center gap-1.5">
               <span>4 route de Gravelines</span>
-              <a href="https://maps.app.goo.gl/fTKMdUcKA1kM2JWAA" target="_blank" rel="noopener" class="inline-flex items-center rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold text-thot-forest underline">📍 S'y rendre</a>
+              <a href="https://maps.app.goo.gl/fTKMdUcKA1kM2JWAA" target="_blank" rel="noopener" class="${pillCls}">📍 S'y rendre</a>
             </p>
-            <p class="text-xs mt-0.5">
-              <a href="https://www.bouquinerie-thot.fr/" target="_blank" rel="noopener" class="inline-flex items-center gap-1 font-medium text-thot-forest underline">🌐 Site internet</a>
-            </p>
-            <p class="text-xs mt-0.5">
-              <a href="https://www.facebook.com/Th0tLivre#" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-blue-700 underline">${fbIcon}<span>Facebook : Thot Livres d'occasion</span></a>
-            </p>
+            <div><a href="https://www.bouquinerie-thot.fr/" target="_blank" rel="noopener" class="${pillCls}">🌐 Site internet</a></div>
+            <div><a href="https://www.facebook.com/Th0tLivre#" target="_blank" rel="noopener" class="${pillCls}">${fbIcon}<span>Facebook : Thot Livres d'occasion</span></a></div>
           </div>
         </div>
         ${c ? `<div class="flex shrink-0 flex-col items-end gap-1">${c.role === "staff" ? `<button onclick="toggleMode()" class="flex items-center rounded-lg border border-thot-forest px-2.5 py-1 text-xs font-bold text-thot-forest">${state.staffMode ? "Vue Client" : "Vue Caisse"}${bulle}</button>` : ""}<button onclick="logout()" class="rounded-lg border border-stone-300 px-2.5 py-1 text-xs text-gray-600">Déconnexion</button></div>` : ""}
