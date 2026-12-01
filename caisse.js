@@ -10,12 +10,25 @@ window.renderStaff = async () => {
     txs = allT || [];
   }
   const vip = !!state.selected?.vip_lifetime;
+  const now = new Date();
+  const jour = now.getDate();
+  const todayKey = `${now.getFullYear()}-${now.getMonth() + 1}-${jour}`;
+  const showBackupReminder = (jour === 1 || jour === 15) && localStorage.getItem("thot_last_backup_day") !== todayKey;
+
   appEl.innerHTML = headerHtml() + flashHtml() + `<div class="space-y-5">
+    ${showBackupReminder ? `<div id="backup-reminder" class="flex items-center justify-between gap-2 rounded-xl border-2 border-blue-400 bg-blue-50 p-3 text-xs text-blue-950">
+      <div><strong>💾 Rappel sauvegarde (${jour === 1 ? "1er" : "15"} du mois) :</strong> téléchargez une copie de vos clients !</div>
+      <div class="flex shrink-0 gap-1.5">
+        <button onclick="exportCsv()" class="rounded-lg bg-blue-700 px-2.5 py-1.5 font-bold text-white">Exporter</button>
+        <button onclick="dismissBackup()" class="px-1.5 text-blue-600">✕</button>
+      </div>
+    </div>` : ""}
     <div id="notif-banner" class="hidden rounded-xl border-2 border-red-400 bg-red-50 p-3 text-xs font-bold text-red-900"></div>
     <div class="flex flex-wrap gap-2">
       <button onclick="toggleScan()" class="rounded-xl bg-thot-forest px-4 py-2.5 text-sm font-bold text-white">${state.scanning ? "Fermer caméra" : "📷 Scanner QR"}</button>
       <button onclick="toggleNewForm()" class="rounded-xl border border-thot-forest bg-white px-4 py-2.5 text-sm font-bold text-thot-forest">+ Nouveau client</button>
       <label class="cursor-pointer rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-medium text-stone-700">📄 Importer CSV<input type="file" accept=".csv" onchange="importCsv(event)" class="hidden" /></label>
+      <button onclick="exportCsv()" class="rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-medium text-stone-700">💾 Export</button>
     </div>
     <div class="${state.scanning ? "" : "hidden"} rounded-xl overflow-hidden bg-black p-2"><div id="qr-reader" class="mx-auto max-w-sm"></div></div>
     <form id="new-client-form" onsubmit="createClient(event)" class="hidden space-y-3 rounded-xl border bg-white p-4">
@@ -115,6 +128,30 @@ window.refreshList = async () => {
       <span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-thot-forest">${c.points} pts</span>
     </button>`;
   }).join("");
+};
+window.dismissBackup = () => { const n = new Date(); localStorage.setItem("thot_last_backup_day", `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`); document.getElementById("backup-reminder")?.remove(); };
+window.exportCsv = async () => {
+  state.err = null; state.msg = null;
+  let all = [], from = 0;
+  while (true) {
+    const { data, error } = await sb.from("customers").select("full_name,email,phone,card_code,points,vip_lifetime,role,created_at").order("full_name").range(from, from + 999);
+    if (error) { state.err = frError(error.message); return render(); }
+    all = all.concat(data || []);
+    if (!data || data.length < 1000) break;
+    from += 1000;
+  }
+  const rows = all.map((c) => ({ Nom: c.full_name, Email: c.email || "", Telephone: c.phone || "", Code_Carte: c.card_code, Points: c.points, VIP_10_pourcent: c.vip_lifetime ? "Oui" : "Non", Role: c.role, Date_Creation: new Date(c.created_at).toLocaleDateString("fr-FR") }));
+  const csv = "\uFEFF" + window.Papa.unparse(rows, { delimiter: ";" });
+  const a = document.createElement("a");
+  const n = new Date();
+  const d = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+  a.download = `sauvegarde-thot-${d}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  localStorage.setItem("thot_last_backup_day", `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`);
+  state.msg = `Sauvegarde téléchargée (${all.length} fiches) !`;
+  render();
 };
 window.toggleVip = async (chk) => { const { error } = await sb.from("customers").update({ vip_lifetime: chk }).eq("id", state.selected.id); if (error) state.err = frError(error.message); else { state.selected.vip_lifetime = chk; state.msg = chk ? "👑 -10 % à vie activé !" : "-10 % à vie désactivé."; } render(); };
 window.updatePreview = () => { const n = parseFloat((document.getElementById("pts-val")?.value || "").replace(",", ".")), d = document.getElementById("pts-direct")?.checked, o = document.getElementById("pts-preview"); if (!o) return; o.textContent = !isNaN(n) && n > 0 ? `= ${d ? Math.floor(n) : Math.floor(n * 5)} points` : ""; };
