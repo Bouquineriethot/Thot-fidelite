@@ -56,7 +56,7 @@
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const qrSvg = (t, px = 86) => { const q = window.qrcode(0, "M"); q.addData(t); q.make(); return q.createSvgTag({ scalable: true }).replace("<svg ", `<svg style="width:${px}px;height:${px}px" `); };
 
-    const MSG_AUCUN_COMPTE = "Vous n'avez pas encore de compte. Vérifiez l'orthographe de votre e-mail ou créez un compte fidélité en boutique.";
+    const MSG_AUCUN_COMPTE = "Vous n'avez pas encore de compte. Vérifiez votre e-mail ou créez un compte fidélité en boutique.";
 
     function frError(m) {
       if (!m) return "Une erreur est survenue.";
@@ -68,7 +68,6 @@
       return m;
     }
 
-    const fbIcon = `<svg class="h-3.5 w-3.5 text-thot-gold shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.84 3.44 8.87 8 9.8V15H8v-3h2V9.5C10 7.57 11.57 6 13.5 6H16v3h-2c-.55 0-1 .45-1 1v2h3v3h-3v6.95c5.05-.5 9-4.76 9-9.95z"/></svg>`;
     const pillCls = "inline-flex items-center gap-1.5 rounded-md bg-blue-50 border border-blue-200 px-2 py-0.5 text-[11px] font-semibold text-thot-forest no-underline hover:bg-blue-100";
     const inputCls = "w-full rounded-lg border border-[#D1D5DB] bg-white px-3.5 py-2.5 text-sm text-thot-ink outline-none focus:border-thot-forest focus:ring-1 focus:ring-thot-forest";
 
@@ -131,14 +130,8 @@
         <div class="flex items-start gap-3">
           <img src="./logo.png" alt="Bouquinerie Thot" class="h-14 w-14 sm:h-16 sm:w-16 object-contain mix-blend-multiply shrink-0" />
           <div class="space-y-1">
-            <div>
-              <h1 class="font-serif text-lg font-bold leading-tight text-thot-forest">Bouquinerie Thot</h1>
-              <p class="text-xs text-stone-500">Fidélité • Bollezeele</p>
-            </div>
-            <p class="text-xs text-stone-600 flex flex-wrap items-center gap-1.5">
-              <span>4 route de Gravelines</span>
-              <a href="https://maps.app.goo.gl/fTKMdUcKA1kM2JWAA" target="_blank" rel="noopener" class="${pillCls}">${ico("map-pin", "h-3 w-3 text-thot-gold")}<span>S'y rendre</span></a>
-            </p>
+            <div><h1 class="font-serif text-lg font-bold leading-tight text-thot-forest">Bouquinerie Thot</h1><p class="text-xs text-stone-500">Fidélité • Bollezeele</p></div>
+            <p class="text-xs text-stone-600 flex flex-wrap items-center gap-1.5"><span>4 route de Gravelines</span><a href="https://maps.app.goo.gl/fTKMdUcKA1kM2JWAA" target="_blank" rel="noopener" class="${pillCls}">${ico("map-pin", "h-3 w-3 text-thot-gold")}<span>S'y rendre</span></a></p>
             <div><a href="https://www.bouquinerie-thot.fr/" target="_blank" rel="noopener" class="${pillCls}">${ico("globe", "h-3 w-3 text-thot-gold")}<span>Site internet</span></a></div>
             <div><a href="https://www.facebook.com/Th0tLivre#" target="_blank" rel="noopener" class="${pillCls}">${ico("facebook", "h-3 w-3 text-thot-gold")}<span>Facebook : Thot Livres d'occasion</span></a></div>
           </div>
@@ -162,9 +155,7 @@
           <input id="login-email" type="email" required placeholder="Votre adresse e-mail" class="${inputCls}" />
           <button type="submit" class="w-full rounded-xl bg-thot-forest py-3 text-sm font-bold text-white shadow-sm">Accéder à mes points</button>
         </form>
-        <p class="mt-4 border-l-2 border-thot-gold pl-3 text-xs leading-relaxed text-stone-600">
-          <strong>Pas encore de compte ?</strong> Demandez la création de votre compte (nom, prénom et e-mail) à la caisse lors de votre visite en boutique.
-        </p>
+        <p class="mt-4 border-l-2 border-thot-gold pl-3 text-xs leading-relaxed text-stone-600"><strong>Pas encore de compte ?</strong> Demandez la création de votre compte (nom, prénom et e-mail) à la caisse lors de votre visite en boutique.</p>
         ${rgpdHtml}
       </div>
       <div class="mt-6 text-center"><button type="button" onclick="setTab('staff')" class="inline-flex items-center gap-1.5 text-xs text-stone-500 underline">${ico("lock", "h-3.5 w-3.5 text-stone-400")}<span>Accès Caisse (Bouquinerie)</span></button></div>`;
@@ -189,7 +180,11 @@
         const { data: { session }, error: se } = await sb.auth.getSession();
         if (se) { state.err = frError(se.message); state.customer = null; return render(); }
         if (!session?.user) { state.customer = null; return render(); }
-        const { data, error } = await sb.from("customers").select("*").eq("auth_user_id", session.user.id).maybeSingle();
+        let { data, error } = await sb.from("customers").select("*").eq("auth_user_id", session.user.id).maybeSingle();
+        if (!error && !data) {
+          const { data: linked } = await sb.rpc("link_my_customer");
+          if (linked) data = linked;
+        }
         if (error || !data) {
           loadedOnce = true;
           state.err = error ? frError(error.message) : MSG_AUCUN_COMPTE;
@@ -203,85 +198,15 @@
       } catch (e) { showErr(e.message); }
     }
 
-    window.installApp = async () => {
-      if (window.deferredPrompt) { window.deferredPrompt.prompt(); await window.deferredPrompt.userChoice; window.deferredPrompt = null; return; }
-      showInstallPopup(true);
-    };
+    window.installApp = async () => { if (window.deferredPrompt) { window.deferredPrompt.prompt(); await window.deferredPrompt.userChoice; window.deferredPrompt = null; return; } showInstallPopup(true); };
     window.closeInstallPopup = () => { localStorage.setItem("thot_install_skip", "4"); document.getElementById("install-modal").innerHTML = ""; };
-    window.installFromPopup = async () => {
-      if (window.deferredPrompt) { window.deferredPrompt.prompt(); await window.deferredPrompt.userChoice; window.deferredPrompt = null; window.closeInstallPopup(); return; }
-      const box = document.getElementById("android-fallback");
-      if (box) box.classList.remove("hidden");
-    };
+    window.installFromPopup = async () => { if (window.deferredPrompt) { window.deferredPrompt.prompt(); await window.deferredPrompt.userChoice; window.deferredPrompt = null; window.closeInstallPopup(); return; } const box = document.getElementById("android-fallback"); if (box) box.classList.remove("hidden"); };
     function showInstallPopup(force = false) {
       localStorage.removeItem("thot_no_install_popup");
       const standalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone;
       if (!force && standalone) return;
-      if (!force) {
-        const skip = parseInt(localStorage.getItem("thot_install_skip") || "0", 10);
-        if (skip > 0) { localStorage.setItem("thot_install_skip", String(skip - 1)); return; }
-      }
+      if (!force) { const skip = parseInt(localStorage.getItem("thot_install_skip") || "0", 10); if (skip > 0) { localStorage.setItem("thot_install_skip", String(skip - 1)); return; } }
       const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
       document.getElementById("install-modal").innerHTML = `<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
         <div class="w-full max-w-sm rounded-2xl border-2 border-thot-gold bg-white p-5 shadow-2xl space-y-3.5">
-          <div class="flex items-center gap-3"><img src="./logo.png" alt="Bouquinerie Thot" class="h-12 w-12 object-contain mix-blend-multiply shrink-0" />
-            <div><h3 class="font-serif text-lg font-bold leading-tight text-thot-gold">Votre compte fidélité en 1 clic</h3><p class="text-xs text-stone-500">Bouquinerie Thot • Bollezeele</p></div></div>
-          <div class="space-y-2 rounded-xl bg-stone-50 p-3 text-sm leading-snug text-thot-ink">
-            <p class="flex items-start gap-2">${ico("home", "h-4 w-4 text-thot-forest mt-0.5")}<span><strong>Consultez vos points tranquillement depuis chez vous</strong> à tout moment.</span></p>
-            <p class="flex items-start gap-2">${ico("smartphone", "h-4 w-4 text-thot-gold mt-0.5")}<span><strong>Facilitez votre connexion</strong> en gardant votre compte fidélité directement sur votre écran d'accueil.</span></p>
-          </div>
-          ${!isIos ? `<button onclick="installFromPopup()" class="flex w-full items-center justify-center gap-2 rounded-xl bg-thot-gold hover:bg-orange-700 py-3.5 text-sm font-bold text-white shadow-md">${ico("smartphone", "h-4 w-4 text-white")}<span>Mettre sur mon écran d'accueil</span></button>
-          <p id="android-fallback" class="hidden text-[11px] font-medium text-thot-gold text-center">Appuyez sur les 3 points ⋮ en haut à droite de Chrome, puis « Installer et créer un raccourci ».</p>` : ""}
-          <div class="rounded-xl border border-orange-200 bg-orange-50 p-3 text-[11px] leading-snug text-stone-800 space-y-1">
-            <p class="font-bold text-xs text-thot-forest">Si vous avez un iPhone :</p>
-            <p>1. Ouvrez cette page dans <strong>Safari</strong> (l'icône boussole bleue).</p>
-            <p>2. Appuyez sur <strong>Partager</strong> (carré avec flèche vers le haut en bas de l'écran, ou sur <strong>•••</strong> puis <strong>Partager</strong>).</p>
-            <p>3. Faites défiler vers le bas et appuyez sur <strong>« Sur l'écran d'accueil »</strong>.</p>
-            <p>4. Appuyez sur <strong>« Ajouter »</strong> en haut à droite : votre compte fidélité est sur votre écran d'accueil.</p>
-          </div>
-          <div class="pt-1 text-center">
-            <button onclick="closeInstallPopup()" class="w-full rounded-xl bg-stone-100 py-2.5 text-xs font-semibold text-stone-600">Me le rappeler plus tard</button>
-          </div>
-        </div>
-      </div>`;
-    }
-
-    window.setTab = (t) => { state.authTab = t; state.showSecret = false; state.err = null; state.msg = null; render(); };
-    window.toggleShow = () => { const s = document.getElementById("login-secret")?.value || "", e = document.getElementById("login-email")?.value || ""; state.showSecret = !state.showSecret; render(); if (document.getElementById("login-email")) document.getElementById("login-email").value = e; if (document.getElementById("login-secret")) document.getElementById("login-secret").value = s; };
-    window.submitAuth = async (e) => {
-      e.preventDefault(); state.err = null; state.msg = null;
-      const email = document.getElementById("login-email").value.trim().toLowerCase();
-      if (state.authTab === "staff") {
-        const { error } = await sb.auth.signInWithPassword({ email, password: document.getElementById("login-secret").value });
-        if (error) { state.err = frError(error.message); return render(); }
-        return await loadProfile();
-      }
-      const cle = "THOT-CLIENT-2027-ACCES";
-      const { error: errIn } = await sb.auth.signInWithPassword({ email, password: cle });
-      if (!errIn) return await loadProfile();
-      const { error: errUp } = await sb.auth.signUp({ email, password: cle });
-      if (errUp) { state.err = frError(errUp.message); return render(); }
-      await loadProfile();
-    };
-    window.logout = async () => { await sb.auth.signOut(); state.customer = null; state.selected = null; render(); };
-    window.toggleMode = () => { state.staffMode = !state.staffMode; state.msg = null; state.err = null; render(); };
-
-    function chargerScript(url) {
-      return new Promise((ok, ko) => {
-        const s = document.createElement("script");
-        s.src = url + "?t=" + Date.now();
-        s.onload = ok;
-        s.onerror = () => ko(new Error("Impossible de charger " + url));
-        document.body.appendChild(s);
-      });
-    }
-    Promise.all([chargerScript("./client.js"), chargerScript("./caisse.js")])
-      .then(() => {
-        sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN" || ev === "SIGNED_OUT") loadProfile(); });
-        loadProfile();
-        setTimeout(() => showInstallPopup(false), 600);
-      })
-      .catch((e) => showErr(e.message));
-  </script>
-</body>
-</html>
+          <div class="flex items-center gap-3"><img src="./logo.png" alt="Bouquinerie Thot" 
