@@ -1,5 +1,35 @@
 window.setClientTab = (t) => { state.clientTab = t; state.msg = null; state.err = null; render(); };
 window.setTestMonth = (m) => { state.testMonth = m ? parseInt(m, 10) : null; state.msg = null; state.err = null; render(); };
+window.toggleAgendaEv = (id) => {
+  document.getElementById("ev-body-" + id)?.classList.toggle("hidden");
+  document.getElementById("ev-chev-" + id)?.classList.toggle("rotate-180");
+};
+
+const DESTOCKAGE_DESC = `VENTE DE LIVRES AU PANIER 🧺📚🤩 GRAND DESTOCKAGE 🤓🎄
+
+Ce week-end et tous les week-ends du mois de décembre, c'est vente de livres au panier à la bouquinerie Thot: livres d'occasions 😱😉
+
+▶️ Panier rose à disposition ! 10€ pour un panier, 15€ les deux paniers 👀🧺
+▶️ Espace dédié : grand îlot de tables au centre de la boutique 👌🏻
+▶️ Tous les samedis et dimanches, 10h-12h et 14h-17h
+▶️ Immense sélection de livres, réassort chaque semaine : jeunesse, romans policier, feel good, fiction contemporaine, documentaires, BD...
+
+La vente au panier c'est quoi ❓
+
+Remplissez votre panier rose de livres provenant de l'espace dédié, et mettez-y autant de livres que vous le souhaitez ! Tant que le panier ne déborde pas, c'est validé 😉 Que vous choisissiez 5 ou 35 livres, même tarif : 10€ le panier 📚
+
+Ces événements sont possibles en partie grâce à vos dons de livres en très bon état 🙏🏻 cela permet un destockage à tout petit prix avant les fêtes, pour se faire plaisir sans se ruiner 😉👍🏻
+
+On vous attend nombreux et nombreuses ❤️🎄`;
+
+const AGENDA_EVENTS = [
+  { date: "2026-12-05", week: "5–6 déc.", title: "Vente de livres au panier - Déstockage !", time: "10h–12h et 14h–17h", desc: DESTOCKAGE_DESC },
+  { date: "2026-12-06", week: "5–6 déc.", title: "Vente de livres au panier - Déstockage !", time: "10h–12h et 14h–17h", desc: DESTOCKAGE_DESC },
+  { date: "2026-12-12", week: "12–13 déc.", title: "Vente de livres au panier - Déstockage !", time: "10h–12h et 14h–17h", desc: DESTOCKAGE_DESC },
+  { date: "2026-12-13", week: "12–13 déc.", title: "Vente de livres au panier - Déstockage !", time: "10h–12h et 14h–17h", desc: DESTOCKAGE_DESC },
+  { date: "2026-12-19", week: "19–20 déc.", title: "Vente de livres au panier - Déstockage !", time: "10h–12h et 14h–17h", desc: DESTOCKAGE_DESC },
+  { date: "2026-12-20", week: "19–20 déc.", title: "Vente de livres au panier - Déstockage !", time: "10h–12h et 14h–17h", desc: DESTOCKAGE_DESC },
+];
 
 window.renderCustomer = async () => {
   const c = state.customer;
@@ -21,6 +51,7 @@ window.renderCustomer = async () => {
 
   const now = new Date();
   const moisNoms = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+  const joursAbr = ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"];
   const activeMonth = canTest && state.testMonth ? state.testMonth : (now.getMonth() + 1);
   const moisNom = moisNoms[activeMonth - 1];
   const deMois = /^[ao]/i.test(moisNom) ? "d'" : "de ";
@@ -178,13 +209,45 @@ window.renderCustomer = async () => {
     </section>` : ""}
   `;
 
-  const agendaHtml = `
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const upcomingEvs = AGENDA_EVENTS.filter((e) => e.date >= todayStr);
+  let lastWeek = "";
+  const agendaHtml = upcomingEvs.length === 0 ? `
     <div class="rounded-2xl border border-blue-100 bg-white p-8 text-center shadow-sm space-y-2.5">
-      <div class="flex justify-center"><span class="inline-flex h-12 w-12 items-center justify-center rounded-full bg-orange-100 text-thot-gold">${ico("eye", "h-6 w-6")}</span></div>
-      <h3 class="font-serif text-lg font-bold text-thot-forest">Agenda des événements</h3>
-      <p class="text-sm text-stone-500">Arrive bientôt...</p>
-    </div>
-  `;
+      <div class="flex justify-center"><span class="inline-flex h-12 w-12 items-center justify-center rounded-full bg-orange-100 text-thot-gold">${ico("calendar", "h-6 w-6")}</span></div>
+      <h3 class="font-serif text-lg font-bold text-thot-forest">Aucun événement prévu pour le moment</h3>
+      <p class="text-sm text-stone-500">De nouveaux rendez-vous arrivent bientôt.</p>
+    </div>` : `
+    <div class="space-y-3">
+      <h3 class="font-serif text-xl font-bold capitalize text-thot-forest">${moisNoms[parseInt(upcomingEvs[0].date.split("-")[1], 10) - 1]} ${upcomingEvs[0].date.split("-")[0]}</h3>
+      <div class="space-y-2.5">
+        ${upcomingEvs.map((ev) => {
+          const [y, m, d] = ev.date.split("-").map(Number);
+          const dt = new Date(y, m - 1, d);
+          const abr = joursAbr[dt.getDay()];
+          const isToday = ev.date === todayStr;
+          const wkHtml = ev.week !== lastWeek ? `<p class="pt-2 pl-12 text-[11px] font-semibold text-stone-500">${esc(ev.week)}</p>` : "";
+          lastWeek = ev.week;
+          return `${wkHtml}
+          <div class="flex items-start gap-2.5">
+            <div class="w-10 shrink-0 pt-1 text-center">
+              <p class="text-[11px] font-medium ${isToday ? "text-thot-gold" : "text-stone-500"}">${abr}</p>
+              <p class="mx-auto mt-0.5 flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold ${isToday ? "bg-thot-gold text-white" : "text-thot-forest"}">${d}</p>
+            </div>
+            <div class="flex-1 min-w-0">
+              <button type="button" onclick="toggleAgendaEv('${ev.date}')" class="flex w-full items-center justify-between gap-2 rounded-xl bg-thot-forest px-3.5 py-2.5 text-left text-white shadow-sm hover:bg-blue-950">
+                <div class="min-w-0">
+                  <p class="text-xs font-bold leading-snug">${esc(ev.title)}</p>
+                  <p class="mt-0.5 text-[11px] font-semibold text-orange-300">${esc(ev.time)}</p>
+                </div>
+                <svg id="ev-chev-${ev.date}" class="h-4 w-4 shrink-0 text-white transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div id="ev-body-${ev.date}" class="hidden mt-1.5 rounded-xl border border-stone-200 bg-white p-3.5 text-xs leading-relaxed text-thot-ink whitespace-pre-line shadow-sm">${esc(ev.desc)}</div>
+            </div>
+          </div>`;
+        }).join("")}
+      </div>
+    </div>`;
 
   const profilHtml = `
     ${!estInstalle ? `<button onclick="installApp()" class="flex w-full items-center justify-center gap-2 rounded-xl border border-thot-gold bg-orange-50 px-4 py-2.5 text-xs font-bold text-thot-ink shadow-sm">
@@ -218,59 +281,4 @@ window.renderCustomer = async () => {
 
   appEl.innerHTML = headerHtml() + `
     <div class="space-y-4">
-      ${testBarHtml}
-      <div class="flex items-center justify-between gap-3 rounded-2xl bg-gradient-to-r from-[#1B2E59] to-[#1E3A8A] px-4 py-3 text-white shadow">
-        <div>
-          <p class="text-[11px] text-blue-200">Vos points • 1 € = 5 pts</p>
-          <p class="font-serif text-2xl font-extrabold text-orange-300 leading-tight">${c.points} <span class="font-sans text-sm font-normal text-white">pts</span></p>
-        </div>
-        <div class="text-right">
-          <p class="text-xs font-semibold text-blue-50">${esc(c.full_name)}</p>
-          ${isVip ? `<span class="mt-1 inline-flex items-center gap-1 rounded-full bg-thot-gold px-2.5 py-0.5 text-[10px] font-bold text-white">${ico("crown", "h-3 w-3 text-white")}<span>-10 % à vie</span></span>` : ""}
-        </div>
-      </div>
-
-      <div class="flex border-b border-stone-300">
-        <button onclick="setClientTab('offres')" class="flex flex-1 items-center justify-center gap-1.5 border-b-2 pb-2.5 pt-1 text-xs font-bold transition-colors ${tab === "offres" ? "border-thot-gold text-thot-forest" : "border-transparent text-stone-500"}">
-          ${ico("gift", `h-3.5 w-3.5 ${tab === "offres" ? "text-thot-gold" : ""}`)}<span>Offres</span>${activeVouchers.length ? `<span class="rounded-full bg-thot-gold px-1.5 py-0.5 text-[10px] text-white">${activeVouchers.length}</span>` : ""}
-        </button>
-        <button onclick="setClientTab('agenda')" class="flex flex-1 items-center justify-center gap-1.5 border-b-2 pb-2.5 pt-1 text-xs font-bold transition-colors ${tab === "agenda" ? "border-thot-gold text-thot-forest" : "border-transparent text-stone-500"}">
-          ${ico("calendar", `h-3.5 w-3.5 ${tab === "agenda" ? "text-thot-gold" : ""}`)}<span>Agenda</span>
-        </button>
-        <button onclick="setClientTab('profil')" class="flex flex-1 items-center justify-center gap-1.5 border-b-2 pb-2.5 pt-1 text-xs font-bold transition-colors ${tab === "profil" ? "border-thot-gold text-thot-forest" : "border-transparent text-stone-500"}">
-          ${ico("user", `h-3.5 w-3.5 ${tab === "profil" ? "text-thot-gold" : ""}`)}<span>Mon Profil</span>
-        </button>
-      </div>
-
-      ${flashHtml()}
-      <div class="space-y-5">${tab === "offres" ? offresHtml : tab === "agenda" ? agendaHtml : profilHtml}</div>
-    </div>`;
-};
-
-window.saveBirthday = async (e) => {
-  e.preventDefault();
-  const d = parseInt(document.getElementById("bd-day").value, 10), m = parseInt(document.getElementById("bd-month").value, 10);
-  const moisNoms = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
-  if (!d || !m || !confirm(`Confirmer votre anniversaire le ${d} ${moisNoms[m - 1]} ?\n(Une fois enregistré, seule la caisse pourra le corriger en cas d'erreur.)`)) return;
-  state.msg = null; state.err = null;
-  const { error } = await sb.rpc("set_my_birthday", { p_day: d, p_month: m });
-  if (error) state.err = frError(error.message); else state.msg = `Anniversaire enregistré pour le ${d} ${moisNoms[m - 1]}.`;
-  await loadProfile();
-};
-
-window.redeemReward = async (id) => {
-  const r = state.rewards.find((x) => x.id === id);
-  if (!r || !confirm(`Choisir « ${r.title} » pour ${r.points_cost} pts ?`)) return;
-  state.msg = null; state.err = null;
-  const { error } = await sb.rpc("redeem_reward", { p_reward_id: id, p_test_month: state.testMonth || null });
-  if (error) state.err = frError(error.message); else state.msg = `Offre « ${r.title} » débloquée ! Présentez le bon en caisse.`;
-  await loadProfile();
-};
-
-window.claimBirthday = async () => {
-  if (!confirm("Attention : ce bon anniversaire est valable uniquement le jour exact de votre anniversaire, sur présentation d'une pièce d'identité au nom du compte en caisse.\n\nActiver aujourd'hui ?")) return;
-  state.msg = null; state.err = null;
-  const { error } = await sb.rpc("claim_birthday_gift");
-  if (error) state.err = frError(error.message); else state.msg = "Votre bon anniversaire est prêt.";
-  await loadProfile();
-};
+      ${testBarHt
