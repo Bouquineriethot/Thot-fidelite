@@ -214,3 +214,144 @@ window.renderStaff = async () => {
       </div>
       <div class="pt-3 border-t border-stone-200">
         <p class="text-xs font-bold upper
+        appEl.innerHTML = headerHtml() + flashHtml() + `<div class="space-y-4">
+    ${showBackup ? `<div id="backup-reminder" class="flex items-center justify-between gap-2 rounded-xl border-2 border-blue-300 bg-blue-50 p-3 text-xs text-thot-forest">
+      <div class="flex items-center gap-2">${ico("download", "h-4 w-4 text-thot-gold")}<span><strong>Rappel sauvegarde (${jour === 1 ? "1er" : "15"} du mois) :</strong> téléchargez une copie de vos clients.</span></div>
+      <div class="flex shrink-0 gap-1.5"><button onclick="exportCsv()" class="rounded-lg bg-thot-forest px-2.5 py-1.5 font-bold text-white">Exporter</button><button onclick="dismissBackup()" class="px-1.5 text-stone-500">✕</button></div>
+    </div>` : ""}
+    ${showDuelCheck ? `<div id="duel-reminder" class="rounded-xl border-2 border-thot-gold bg-orange-50 p-3 text-xs text-thot-ink space-y-2">
+      <div><strong>Rappel du 20 :</strong> vérifiez le duel de <strong>${moisNoms[nextMonth - 1]}</strong> :<br/><span class="text-[11px] text-stone-700">${esc(nextSummary)}</span></div>
+      <div class="flex gap-2"><button onclick="setCaisseTab('duels')" class="rounded-lg bg-thot-forest px-3 py-1 font-bold text-white">Voir / Modifier</button><button onclick="dismissDuelCheck()" class="rounded-lg border border-stone-300 bg-white px-3 py-1 font-semibold text-stone-600">C'est bon</button></div>
+    </div>` : ""}
+    <div class="flex border-b border-stone-300">
+      <button onclick="setCaisseTab('caisse')" class="flex flex-1 items-center justify-center gap-1.5 border-b-2 pb-2.5 pt-1 text-xs font-bold ${cTab === "caisse" ? "border-thot-gold text-thot-forest" : "border-transparent text-stone-500"}">${ico("store", `h-3.5 w-3.5 ${cTab === "caisse" ? "text-thot-gold" : ""}`)}<span>Caisse</span></button>
+      <button onclick="setCaisseTab('duels')" class="flex flex-1 items-center justify-center gap-1.5 border-b-2 pb-2.5 pt-1 text-xs font-bold ${cTab === "duels" ? "border-thot-gold text-thot-forest" : "border-transparent text-stone-500"}">${ico("swords", `h-3.5 w-3.5 ${cTab === "duels" ? "text-thot-gold" : ""}`)}<span>Duels</span></button>
+      <button onclick="setCaisseTab('agenda')" class="flex flex-1 items-center justify-center gap-1.5 border-b-2 pb-2.5 pt-1 text-xs font-bold ${cTab === "agenda" ? "border-thot-gold text-thot-forest" : "border-transparent text-stone-500"}">${ico("calendar", `h-3.5 w-3.5 ${cTab === "agenda" ? "text-thot-gold" : ""}`)}<span>Agenda</span></button>
+    </div>
+    ${cTab === "duels" ? duelsTabHtml : cTab === "agenda" ? agendaTabHtml : caisseTabHtml}
+  </div>`;
+
+  if (!window._rtVouchers) { window._rtVouchers = sb.channel("vouchers-caisse").on("postgres_changes", { event: "*", schema: "public", table: "vouchers" }, () => { if (state.customer?.role === "staff" && state.staffMode && state.caisseTab === "caisse") window.refreshList(); }).subscribe(); }
+  if (!window._caissePoll) { window._caissePoll = setInterval(() => { if (state.customer?.role === "staff" && state.staffMode && state.caisseTab === "caisse" && !state.scanning) window.refreshList(); }, 10000); }
+  if (cTab === "caisse") await window.refreshList();
+};
+
+window.refreshList = async () => {
+  const q = state.searchQuery.trim();
+  const { data: actV } = await sb.from("vouchers").select("customer_id, reward_title, created_at").eq("status", "active").order("created_at", { ascending: false });
+  const activeMap = new Map();
+  (actV || []).forEach((v) => { if (!activeMap.has(v.customer_id)) activeMap.set(v.customer_id, v.reward_title); });
+  state.activeCount = (actV || []).length;
+  const banner = document.getElementById("notif-banner");
+  if (banner) { if (state.activeCount > 0) { banner.classList.remove("hidden"); banner.innerHTML = `${ico("bell", "h-4 w-4 text-thot-gold")}<span>${state.activeCount} bon${state.activeCount > 1 ? "s" : ""} en attente en caisse (en haut de liste).</span>`; } else banner.classList.add("hidden"); }
+  let req = sb.from("customers").select("*").order("created_at", { ascending: false }).limit(20);
+  if (q) req = sb.from("customers").select("*").or(`full_name.ilike.%${q}%,email.ilike.%${q}%,card_code.ilike.%${q}%,phone.ilike.%${q}%`).limit(20);
+  const { data: list } = await req;
+  let rows = list || [];
+  if (!q && activeMap.size > 0) {
+    const miss = [...activeMap.keys()].filter((id) => !rows.some((c) => c.id === id));
+    if (miss.length) { const { data: ex } = await sb.from("customers").select("*").in("id", miss); rows = [...(ex || []), ...rows]; }
+    const ord = [...activeMap.keys()];
+    rows.sort((a, b) => { const ia = ord.indexOf(a.id), ib = ord.indexOf(b.id); return ia !== -1 && ib !== -1 ? ia - ib : ia !== -1 ? -1 : ib !== -1 ? 1 : 0; });
+  }
+  const box = document.getElementById("staff-list");
+  if (box) box.innerHTML = rows.map((c) => {
+    const bon = activeMap.get(c.id);
+    return `<button onclick="selectCust('${c.id}')" class="flex w-full items-center justify-between px-4 py-3 text-left ${bon ? "bg-orange-50/70 hover:bg-orange-100/60" : "hover:bg-stone-50"}">
+      <div><div class="flex items-center gap-2"><p class="font-semibold text-thot-ink">${esc(c.full_name)}</p>${c.vip_lifetime ? `<span class="inline-flex items-center gap-0.5 rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-thot-gold">${ico("crown", "h-3 w-3")}<span>-10%</span></span>` : ""}${bon ? `<span class="h-2.5 w-2.5 rounded-full bg-thot-gold"></span>` : ""}</div>
+      <p class="text-xs ${bon ? "font-semibold text-thot-gold" : "text-stone-500"}">${bon ? esc(bon) : esc(c.email || c.card_code)}</p></div>
+      <span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-thot-forest">${c.points} pts</span>
+    </button>`;
+  }).join("");
+};
+window.toggleNewEvent = () => { state.creatingEvent = !state.creatingEvent; state.editingEvent = null; render(); };
+window.editEvent = (id) => { state.creatingEvent = false; state.editingEvent = id ? (state.allEvents || []).find((x) => x.id === id) || null : null; render(); };
+window.createEvent = async (e) => {
+  e.preventDefault();
+  const start = document.getElementById("ev-start").value;
+  const end = document.getElementById("ev-end").value || start;
+  const title = document.getElementById("ev-title").value.trim();
+  const time_label = document.getElementById("ev-time").value.trim();
+  const description = document.getElementById("ev-desc").value.trim();
+  if (end < start) { state.err = "La date de fin doit être après la date de début."; return render(); }
+  const inserts = [];
+  let cur = new Date(start + "T12:00:00"), stop = new Date(end + "T12:00:00");
+  while (cur <= stop && inserts.length < 31) {
+    const ds = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, "0")}-${String(cur.getDate()).padStart(2, "0")}`;
+    inserts.push({ event_date: ds, title, time_label, description });
+    cur.setDate(cur.getDate() + 1);
+  }
+  const { error } = await sb.from("events").insert(inserts);
+  if (error) state.err = frError(error.message);
+  else { state.creatingEvent = false; state.msg = `${inserts.length} événement${inserts.length > 1 ? "s créés" : " créé"} dans l'agenda.`; }
+  render();
+};
+window.saveEvent = async (e) => {
+  e.preventDefault(); if (!state.editingEvent) return;
+  const { error } = await sb.from("events").update({
+    event_date: document.getElementById("eev-date").value,
+    title: document.getElementById("eev-title").value.trim(),
+    time_label: document.getElementById("eev-time").value.trim(),
+    description: document.getElementById("eev-desc").value.trim()
+  }).eq("id", state.editingEvent.id);
+  if (error) state.err = frError(error.message);
+  else { state.editingEvent = null; state.msg = "Événement mis à jour."; }
+  render();
+};
+window.deleteEvent = async (id) => {
+  const ev = (state.allEvents || []).find((x) => x.id === id);
+  if (!ev || !confirm(`Supprimer l'événement « ${ev.title} » du ${ev.event_date} ?`)) return;
+  const { error } = await sb.from("events").delete().eq("id", id);
+  if (error) state.err = frError(error.message); else state.msg = "Événement supprimé.";
+  render();
+};
+window.toggleNewDuel = () => { state.creatingDuel = !state.creatingDuel; state.editingReward = null; render(); };
+window.createDuel = async (e) => {
+  e.preventDefault();
+  const m = parseInt(document.getElementById("nd-month").value, 10), y = parseInt(document.getElementById("nd-year").value, 10);
+  const moisNoms = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+  if ((state.allDuels || []).some((r) => r.year === y && r.duel_month === m)) {
+    state.err = `Un duel existe déjà pour ${moisNoms[m - 1]} ${y}. Modifiez-le ou choisissez un autre mois.`;
+    return render();
+  }
+  const { error } = await sb.from("rewards").insert([
+    { icon: document.getElementById("nd-i1").value || "cadeau", title: document.getElementById("nd-t1").value.trim(), description: document.getElementById("nd-d1").value.trim(), points_cost: parseInt(document.getElementById("nd-p1").value, 10), year: y, duel_month: m, sort_order: 1, active: true },
+    { icon: document.getElementById("nd-i2").value || "cadeau", title: document.getElementById("nd-t2").value.trim(), description: document.getElementById("nd-d2").value.trim(), points_cost: parseInt(document.getElementById("nd-p2").value, 10), year: y, duel_month: m, sort_order: 2, active: true }
+  ]);
+  if (error) state.err = frError(error.message);
+  else { state.creatingDuel = false; state.msg = `Duel de ${moisNoms[m - 1]} ${y} créé.`; }
+  render();
+};
+window.swapDuels = async (y1, m1, y2, m2) => {
+  state.err = null; state.msg = null; state.editingReward = null;
+  const { error } = await sb.rpc("staff_swap_duels", { p_y1: y1, p_m1: m1, p_y2: y2, p_m2: m2 });
+  if (error) state.err = frError(error.message); else state.msg = "Ordre des duels mis à jour.";
+  render();
+};
+window.resetCustBday = async () => { if (!state.selected || !confirm(`Réinitialiser l'anniversaire de ${state.selected.full_name} ?`)) return; const { error } = await sb.from("customers").update({ birth_day: null, birth_month: null }).eq("id", state.selected.id); if (error) state.err = frError(error.message); else { state.selected.birth_day = null; state.selected.birth_month = null; state.msg = "Anniversaire réinitialisé."; } render(); };
+window.dismissBackup = () => { const n = new Date(); localStorage.setItem("thot_last_backup_day", `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`); document.getElementById("backup-reminder")?.remove(); };
+window.dismissDuelCheck = () => { const n = new Date(); localStorage.setItem("thot_duel_check_month", `${n.getFullYear()}-${n.getMonth() + 1}`); document.getElementById("duel-reminder")?.remove(); };
+window.editReward = (id) => { state.creatingDuel = false; state.editingReward = id ? (state.allDuels || []).find((x) => x.id === id) || null : null; render(); };
+window.saveReward = async (e) => { e.preventDefault(); if (!state.editingReward) return; const { error } = await sb.from("rewards").update({ points_cost: parseInt(document.getElementById("ed-pts").value, 10), title: document.getElementById("ed-title").value.trim(), description: document.getElementById("ed-desc").value.trim() }).eq("id", state.editingReward.id); if (error) state.err = frError(error.message); else { state.editingReward = null; state.msg = "Offre mise à jour."; } render(); };
+window.exportCsv = async () => {
+  state.err = null; state.msg = null; let all = [], from = 0;
+  while (true) { const { data, error } = await sb.from("customers").select("full_name,email,phone,card_code,points,vip_lifetime,role,created_at").order("full_name").range(from, from + 999); if (error) { state.err = frError(error.message); return render(); } all = all.concat(data || []); if (!data || data.length < 1000) break; from += 1000; }
+  const rows = all.map((c) => ({ Nom: c.full_name, Email: c.email || "", Telephone: c.phone || "", Code_Carte: c.card_code, Points: c.points, VIP_10_pourcent: c.vip_lifetime ? "Oui" : "Non", Role: c.role, Date_Creation: new Date(c.created_at).toLocaleDateString("fr-FR") }));
+  const csv = "\uFEFF" + window.Papa.unparse(rows, { delimiter: ";" });
+  const a = document.createElement("a"); const n = new Date(); const d = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" })); a.download = `sauvegarde-thot-${d}.csv`; a.click(); URL.revokeObjectURL(a.href);
+  localStorage.setItem("thot_last_backup_day", `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`); state.msg = `Sauvegarde téléchargée (${all.length} fiches).`; render();
+};
+window.toggleVip = async (chk) => { const { error } = await sb.from("customers").update({ vip_lifetime: chk }).eq("id", state.selected.id); if (error) state.err = frError(error.message); else { state.selected.vip_lifetime = chk; state.msg = chk ? "-10 % à vie activé." : "-10 % à vie désactivé."; } render(); };
+window.updatePreview = () => { const n = parseFloat((document.getElementById("pts-val")?.value || "").replace(",", ".")), d = document.getElementById("pts-direct")?.checked, o = document.getElementById("pts-preview"); if (!o) return; o.textContent = !isNaN(n) && n > 0 ? `= ${d ? Math.floor(n) : Math.floor(n * 5)} points` : ""; };
+window.onSearch = (v) => { state.searchQuery = v; window.refreshList(); };
+window.selectCust = async (id) => { const { data } = await sb.from("customers").select("*").eq("id", id).single(); state.selected = data; state.msg = null; state.err = null; render(); };
+window.clearSelected = () => { state.selected = null; render(); };
+window.toggleNewForm = () => document.getElementById("new-client-form").classList.toggle("hidden");
+window.createClient = async (e) => { e.preventDefault(); const fn = document.getElementById("nc-first").value.trim(), ln = document.getElementById("nc-last").value.trim(), em = document.getElementById("nc-email").value.trim().toLowerCase(), code = "THOT-" + Math.random().toString(36).substring(2, 8).toUpperCase(); const { data, error } = await sb.from("customers").insert({ full_name: `${fn} ${ln}`, email: em, card_code: code, points: 0 }).select().single(); if (error) state.err = frError(error.message); else { state.selected = data; state.msg = "Client créé. Il peut maintenant se connecter avec son e-mail."; } render(); };
+window.deleteCust = async () => { if (!state.selected || !confirm(`Supprimer définitivement la fiche de ${state.selected.full_name} et tous ses points ?`)) return; const { error } = await sb.rpc("staff_delete_customer", { p_customer_id: state.selected.id }); if (error) state.err = frError(error.message); else { state.msg = `Fiche de ${state.selected.full_name} supprimée.`; state.selected = null; } render(); };
+window.adjustPoints = async (sign) => { const n = parseFloat((document.getElementById("pts-val")?.value || "").replace(",", ".")), d = document.getElementById("pts-direct")?.checked, pts = d ? Math.floor(n) : Math.floor(n * 5); if (isNaN(pts) || pts <= 0) return; let r = document.getElementById("pts-reason").value; if (sign < 0) { if (!confirm(`Retirer ${pts} points à ${state.selected.full_name} ?`)) return; if (r === "Achat boutique") r = "Retrait / Correction"; } const { data: tot, error } = await sb.rpc("staff_add_points", { p_customer_id: state.selected.id, p_points: sign * pts, p_reason: r }); if (error) state.err = frError(error.message); else { state.selected.points = tot; state.msg = `${sign > 0 ? "+" : "-"}${pts} pts enregistrés.`; } render(); };
+window.useVoucher = async (id) => { const v = state.vouchers.find((x) => x.id === id); if (!v || !confirm(`Valider "${v.reward_title}" ?`)) return; const { error } = await sb.rpc("staff_use_voucher", { p_voucher_id: id }); if (error) state.err = frError(error.message); else { state.msg = `Bon "${v.reward_title}" validé.`; if (v.points_cost >= 4995 || (v.reward_title || "").includes("à vie")) state.selected.vip_lifetime = true; } render(); };
+window.cancelVoucher = async (id) => { const v = state.vouchers.find((x) => x.id === id); if (!v || !confirm(`Annuler "${v.reward_title}" et rendre ${v.points_cost} pts ?`)) return; const { data: tot, error } = await sb.rpc("staff_cancel_voucher", { p_voucher_id: id }); if (error) state.err = frError(error.message); else { state.selected.points = tot; state.msg = v.points_cost > 0 ? `Bon annulé et ${v.points_cost} pts rendus.` : "Bon annulé."; } render(); };
+window.importCsv = (e) => { const f = e.target.files?.[0]; if (!f) return; window.Papa.parse(f, { header: true, skipEmptyLines: true, complete: async (res) => { const rows = res.data.map((row) => { const get = (ks) => { const k = Object.keys(row).find((c) => ks.some((t) => c.toLowerCase().includes(t))); return k ? String(row[k] ?? "") : ""; }; const vipTxt = get(["vip", "10", "vie"]).trim().toLowerCase(); return { full_name: get(["nom", "name", "client", "prenom", "prénom"]), email: get(["mail", "courriel"]), phone: get(["tel", "tél", "phone", "mobile"]), card_code: get(["code_carte", "carte", "card"]), points: parseInt(get(["point", "pts", "solde"]) || "0", 10) || 0, vip_lifetime: ["oui", "yes", "true", "1", "x"].includes(vipTxt) }; }); const { data: cnt, error } = await sb.rpc("staff_import_customers", { p_rows: rows }); if (error) state.err = "Erreur import : " + frError(error.message); else state.msg = `${cnt} comptes importés / mis à jour (avec les -10 % à vie).`; e.target.value = ""; render(); } }); };
+window.toggleScan = async () => { if (state.scanning && state.qrScanner) { await state.qrScanner.stop().catch(() => {}); state.scanning = false; return render(); } state.scanning = true; await render(); const sc = new window.Html5Qrcode("qr-reader"); state.qrScanner = sc; sc.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 220, height: 220 } }, async (txt) => { await sc.stop().catch(() => {}); state.scanning = false; const code = txt.trim().toUpperCase(); if (code.startsWith("BON-") || code.startsWith("ANNIV-")) { const { data: v } = await sb.from("vouchers").select("*").eq("code", code).single(); if (v) { const { data: c } = await sb.from("customers").select("*").eq("id", v.customer_id).single(); state.selected = c || null; } else state.err = `Bon ${code} introuvable.`; } else { const { data: c } = await sb.from("customers").select("*").eq("card_code", code).single(); if (c) state.selected = c; else state.err = `Carte ${code} introuvable.`; } render(); }, () => {}).catch(() => { state.scanning = false; state.err = "Caméra refusée ou indisponible."; render(); }); };
