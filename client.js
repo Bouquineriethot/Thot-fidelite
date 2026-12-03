@@ -5,41 +5,18 @@ window.toggleAgendaEv = (id) => {
   document.getElementById("ev-chev-" + id)?.classList.toggle("rotate-180");
 };
 
-const DESTOCKAGE_DESC = `VENTE DE LIVRES AU PANIER 🧺📚🤩 GRAND DESTOCKAGE 🤓🎄
-
-Ce week-end et tous les week-ends du mois de décembre, c'est vente de livres au panier à la bouquinerie Thot: livres d'occasions 😱😉
-
-▶️ Panier rose à disposition ! 10€ pour un panier, 15€ les deux paniers 👀🧺
-▶️ Espace dédié : grand îlot de tables au centre de la boutique 👌🏻
-▶️ Tous les samedis et dimanches, 10h-12h et 14h-17h
-▶️ Immense sélection de livres, réassort chaque semaine : jeunesse, romans policier, feel good, fiction contemporaine, documentaires, BD...
-
-La vente au panier c'est quoi ❓
-
-Remplissez votre panier rose de livres provenant de l'espace dédié, et mettez-y autant de livres que vous le souhaitez ! Tant que le panier ne déborde pas, c'est validé 😉 Que vous choisissiez 5 ou 35 livres, même tarif : 10€ le panier 📚
-
-Ces événements sont possibles en partie grâce à vos dons de livres en très bon état 🙏🏻 cela permet un destockage à tout petit prix avant les fêtes, pour se faire plaisir sans se ruiner 😉👍🏻
-
-On vous attend nombreux et nombreuses ❤️🎄`;
-
-const AGENDA_EVENTS = [
-  { date: "2026-12-05", week: "5–6 déc.", title: "Vente de livres au panier - Déstockage !", time: "10h–12h et 14h–17h", desc: DESTOCKAGE_DESC },
-  { date: "2026-12-06", week: "5–6 déc.", title: "Vente de livres au panier - Déstockage !", time: "10h–12h et 14h–17h", desc: DESTOCKAGE_DESC },
-  { date: "2026-12-12", week: "12–13 déc.", title: "Vente de livres au panier - Déstockage !", time: "10h–12h et 14h–17h", desc: DESTOCKAGE_DESC },
-  { date: "2026-12-13", week: "12–13 déc.", title: "Vente de livres au panier - Déstockage !", time: "10h–12h et 14h–17h", desc: DESTOCKAGE_DESC },
-  { date: "2026-12-19", week: "19–20 déc.", title: "Vente de livres au panier - Déstockage !", time: "10h–12h et 14h–17h", desc: DESTOCKAGE_DESC },
-  { date: "2026-12-20", week: "19–20 déc.", title: "Vente de livres au panier - Déstockage !", time: "10h–12h et 14h–17h", desc: DESTOCKAGE_DESC },
-];
-
 window.renderCustomer = async () => {
   const c = state.customer;
   state.clientTab = state.clientTab || "offres";
   const tab = state.clientTab;
   const canTest = !!c.is_test || c.role === "staff";
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
-  const [{ data: rewards }, { data: allVouchers }] = await Promise.all([
+  const [{ data: rewards }, { data: allVouchers }, { data: upcomingEvents }] = await Promise.all([
     sb.from("rewards").select("*").eq("active", true).order("sort_order"),
-    sb.from("vouchers").select("*").eq("customer_id", c.id).order("created_at", { ascending: false })
+    sb.from("vouchers").select("*").eq("customer_id", c.id).order("created_at", { ascending: false }),
+    sb.from("events").select("*").eq("active", true).gte("event_date", todayStr).order("event_date").order("created_at")
   ]);
 
   state.rewards = rewards || [];
@@ -49,8 +26,8 @@ window.renderCustomer = async () => {
   const regularVouchers = activeVouchers.filter((v) => !(v.code || "").startsWith("ANNIV-"));
   const isVip = !!c.vip_lifetime;
 
-  const now = new Date();
   const moisNoms = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+  const moisAbr = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
   const joursAbr = ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"];
   const activeMonth = canTest && state.testMonth ? state.testMonth : (now.getMonth() + 1);
   const moisNom = moisNoms[activeMonth - 1];
@@ -209,44 +186,60 @@ window.renderCustomer = async () => {
     </section>` : ""}
   `;
 
-  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const upcomingEvs = AGENDA_EVENTS.filter((e) => e.date >= todayStr);
-  let lastWeek = "";
-  const agendaHtml = upcomingEvs.length === 0 ? `
+  const evList = upcomingEvents || [];
+  const byDate = new Map();
+  evList.forEach((ev) => {
+    if (!byDate.has(ev.event_date)) byDate.set(ev.event_date, []);
+    byDate.get(ev.event_date).push(ev);
+  });
+
+  let lastYM = "", lastWk = "";
+  const weekLabel = (dt) => {
+    const dow = (dt.getDay() + 6) % 7;
+    const mon = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - dow);
+    const sun = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - dow + 6);
+    return mon.getMonth() === sun.getMonth()
+      ? `${mon.getDate()}–${sun.getDate()} ${moisAbr[sun.getMonth()]}`
+      : `${mon.getDate()} ${moisAbr[mon.getMonth()]}–${sun.getDate()} ${moisAbr[sun.getMonth()]}`;
+  };
+
+  const agendaHtml = evList.length === 0 ? `
     <div class="rounded-2xl border border-blue-100 bg-white p-8 text-center shadow-sm space-y-2.5">
       <div class="flex justify-center"><span class="inline-flex h-12 w-12 items-center justify-center rounded-full bg-orange-100 text-thot-gold">${ico("calendar", "h-6 w-6")}</span></div>
       <h3 class="font-serif text-lg font-bold text-thot-forest">Aucun événement prévu pour le moment</h3>
       <p class="text-sm text-stone-500">De nouveaux rendez-vous arrivent bientôt.</p>
     </div>` : `
     <div class="space-y-3">
-      <h3 class="font-serif text-xl font-bold capitalize text-thot-forest">${moisNoms[parseInt(upcomingEvs[0].date.split("-")[1], 10) - 1]} ${upcomingEvs[0].date.split("-")[0]}</h3>
-      <div class="space-y-2.5">
-        ${upcomingEvs.map((ev) => {
-          const [y, m, d] = ev.date.split("-").map(Number);
-          const dt = new Date(y, m - 1, d);
-          const abr = joursAbr[dt.getDay()];
-          const isToday = ev.date === todayStr;
-          const wkHtml = ev.week !== lastWeek ? `<p class="pt-2 pl-12 text-[11px] font-semibold text-stone-500">${esc(ev.week)}</p>` : "";
-          lastWeek = ev.week;
-          return `${wkHtml}
-          <div class="flex items-start gap-2.5">
-            <div class="w-10 shrink-0 pt-1 text-center">
-              <p class="text-[11px] font-medium ${isToday ? "text-thot-gold" : "text-stone-500"}">${abr}</p>
-              <p class="mx-auto mt-0.5 flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold ${isToday ? "bg-thot-gold text-white" : "text-thot-forest"}">${d}</p>
-            </div>
-            <div class="flex-1 min-w-0">
-              <button type="button" onclick="toggleAgendaEv('${ev.date}')" class="flex w-full items-center justify-between gap-2 rounded-xl bg-thot-forest px-3.5 py-2.5 text-left text-white shadow-sm hover:bg-blue-950">
-                <div class="min-w-0">
-                  <p class="text-xs font-bold leading-snug">${esc(ev.title)}</p>
-                  <p class="mt-0.5 text-[11px] font-semibold text-orange-300">${esc(ev.time)}</p>
-                </div>
-                <svg id="ev-chev-${ev.date}" class="h-4 w-4 shrink-0 text-white transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-              </button>
-              <div id="ev-body-${ev.date}" class="hidden mt-1.5 rounded-xl border border-stone-200 bg-white p-3.5 text-xs leading-relaxed text-thot-ink whitespace-pre-line shadow-sm">${esc(ev.desc)}</div>
-            </div>
-          </div>`;
-        }).join("")}
-      </div>
+      ${[...byDate.entries()].map(([dateStr, items]) => {
+        const [y, m, d] = dateStr.split("-").map(Number);
+        const dt = new Date(y, m - 1, d);
+        const ym = `${y}-${m}`;
+        const wk = weekLabel(dt);
+        const mHead = ym !== lastYM ? `<h3 class="pt-1 font-serif text-xl font-bold capitalize text-thot-forest">${moisNoms[m - 1]} ${y}</h3>` : "";
+        const wkHead = wk !== lastWk ? `<p class="pt-1 pl-12 text-[11px] font-semibold text-stone-500">${wk}</p>` : "";
+        lastYM = ym; lastWk = wk;
+        const isToday = dateStr === todayStr;
+        return `${mHead}${wkHead}
+        <div class="flex items-start gap-2.5">
+          <div class="w-10 shrink-0 pt-1 text-center">
+            <p class="text-[11px] font-medium ${isToday ? "text-thot-gold" : "text-stone-500"}">${joursAbr[dt.getDay()]}</p>
+            <p class="mx-auto mt-0.5 flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold ${isToday ? "bg-thot-gold text-white" : "text-thot-forest"}">${d}</p>
+          </div>
+          <div class="flex-1 min-w-0 space-y-2">
+            ${items.map((ev) => `
+              <div>
+                <button type="button" onclick="toggleAgendaEv('${ev.id}')" class="flex w-full items-center justify-between gap-2 rounded-xl bg-thot-forest px-3.5 py-2.5 text-left text-white shadow-sm hover:bg-blue-950">
+                  <div class="min-w-0">
+                    <p class="text-xs font-bold leading-snug">${esc(ev.title)}</p>
+                    ${ev.time_label ? `<p class="mt-0.5 text-[11px] font-semibold text-orange-300">${esc(ev.time_label)}</p>` : ""}
+                  </div>
+                  <svg id="ev-chev-${ev.id}" class="h-4 w-4 shrink-0 text-white transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div id="ev-body-${ev.id}" class="hidden mt-1.5 rounded-xl border border-stone-200 bg-white p-3.5 text-xs leading-relaxed text-thot-ink whitespace-pre-line shadow-sm">${esc(ev.description || "Aucune précision supplémentaire.")}</div>
+              </div>`).join("")}
+          </div>
+        </div>`;
+      }).join("")}
     </div>`;
 
   const profilHtml = `
@@ -281,4 +274,18 @@ window.renderCustomer = async () => {
 
   appEl.innerHTML = headerHtml() + `
     <div class="space-y-4">
-      ${testBarHt
+      ${testBarHtml}
+      <div class="flex items-center justify-between gap-3 rounded-2xl bg-gradient-to-r from-[#1B2E59] to-[#1E3A8A] px-4 py-3 text-white shadow">
+        <div>
+          <p class="text-[11px] text-blue-200">Vos points • 1 € = 5 pts</p>
+          <p class="font-serif text-2xl font-extrabold text-orange-300 leading-tight">${c.points} <span class="font-sans text-sm font-normal text-white">pts</span></p>
+        </div>
+        <div class="text-right">
+          <p class="text-xs font-semibold text-blue-50">${esc(c.full_name)}</p>
+          ${isVip ? `<span class="mt-1 inline-flex items-center gap-1 rounded-full bg-thot-gold px-2.5 py-0.5 text-[10px] font-bold text-white">${ico("crown", "h-3 w-3 text-white")}<span>-10 % à vie</span></span>` : ""}
+        </div>
+      </div>
+
+      <div class="flex border-b border-stone-300">
+        <button onclick="setClientTab('offres')" class="flex flex-1 items-center justify-center gap-1.5 border-b-2 pb-2.5 pt-1 text-xs font-bold transition-colors ${tab === "offres" ? "border-thot-gold text-thot-forest" : "border-transparent text-stone-500"}">
+          ${ico("gift", `h-3.5 w-3.5 ${tab === "offres" ? "text-thot-gold" : ""}`)}<span>Offres</span>${activeVouchers.length ? `<span class="rounded-full bg-thot-gold px-1.5 py-0.5 tex
