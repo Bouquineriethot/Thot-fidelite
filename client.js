@@ -26,7 +26,6 @@ window.renderCustomer = async () => {
   const isVip = !!c.vip_lifetime;
 
   const moisNoms = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
-  const moisAbr = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
   const joursAbr = ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"];
   const activeMonth = canTest && state.testMonth ? state.testMonth : (now.getMonth() + 1);
   const moisNom = moisNoms[activeMonth - 1];
@@ -88,20 +87,15 @@ window.renderCustomer = async () => {
 
   const evList = upcomingEvents || [], byDate = new Map();
   evList.forEach((ev) => { if (!byDate.has(ev.event_date)) byDate.set(ev.event_date, []); byDate.get(ev.event_date).push(ev); });
-  let lastYM = "", lastWk = "";
-  const weekLabel = (dt) => {
-    const dow = (dt.getDay() + 6) % 7, mon = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - dow), sun = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - dow + 6);
-    return mon.getMonth() === sun.getMonth() ? `${mon.getDate()}–${sun.getDate()} ${moisAbr[sun.getMonth()]}` : `${mon.getDate()} ${moisAbr[mon.getMonth()]}–${sun.getDate()} ${moisAbr[sun.getMonth()]}`;
-  };
+  let lastYM = "";
 
   const agendaHtml = evList.length === 0 ? `<div class="rounded-2xl border border-blue-100 bg-white p-8 text-center shadow-sm space-y-2.5"><div class="flex justify-center"><span class="inline-flex h-12 w-12 items-center justify-center rounded-full bg-orange-100 text-thot-gold">${ico("calendar", "h-6 w-6")}</span></div><h3 class="font-serif text-lg font-bold text-thot-forest">Aucun événement prévu pour le moment</h3><p class="text-sm text-stone-500">De nouveaux rendez-vous arrivent bientôt.</p></div>`
     : `<div class="space-y-3">${[...byDate.entries()].map(([dateStr, items]) => {
-        const [y, m, d] = dateStr.split("-").map(Number), dt = new Date(y, m - 1, d), ym = `${y}-${m}`, wk = weekLabel(dt);
+        const [y, m, d] = dateStr.split("-").map(Number), dt = new Date(y, m - 1, d), ym = `${y}-${m}`;
         const mHead = ym !== lastYM ? `<h3 class="pt-1 font-serif text-xl font-bold capitalize text-thot-forest">${moisNoms[m - 1]} ${y}</h3>` : "";
-        const wkHead = wk !== lastWk ? `<p class="pt-1 pl-12 text-[11px] font-semibold text-stone-500">${wk}</p>` : "";
-        lastYM = ym; lastWk = wk;
+        lastYM = ym;
         const isToday = dateStr === todayStr;
-        return `${mHead}${wkHead}<div class="flex items-start gap-2.5"><div class="w-10 shrink-0 pt-1 text-center"><p class="text-[11px] font-medium ${isToday ? "text-thot-gold" : "text-stone-500"}">${joursAbr[dt.getDay()]}</p><p class="mx-auto mt-0.5 flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold ${isToday ? "bg-thot-gold text-white" : "text-thot-forest"}">${d}</p></div><div class="flex-1 min-w-0 space-y-2">${items.map((ev) => `<div><button type="button" onclick="toggleAgendaEv('${ev.id}')" class="flex w-full items-center justify-between gap-2 rounded-xl bg-thot-forest px-3.5 py-2.5 text-left text-white shadow-sm hover:bg-blue-950"><div class="min-w-0"><p class="text-xs font-bold leading-snug">${esc(ev.title)}</p>${ev.time_label ? `<p class="mt-0.5 text-[11px] font-semibold text-orange-300">${esc(ev.time_label)}</p>` : ""}</div><svg id="ev-chev-${ev.id}" class="h-4 w-4 shrink-0 text-white transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button><div id="ev-body-${ev.id}" class="hidden mt-1.5 rounded-xl border border-stone-200 bg-white p-3.5 text-xs leading-relaxed text-thot-ink whitespace-pre-line shadow-sm">${esc(ev.description || "Aucune précision supplémentaire.")}</div></div>`).join("")}</div></div>`;
+        return `${mHead}<div class="flex items-start gap-2.5"><div class="w-10 shrink-0 pt-1 text-center"><p class="text-[11px] font-medium ${isToday ? "text-thot-gold" : "text-stone-500"}">${joursAbr[dt.getDay()]}</p><p class="mx-auto mt-0.5 flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold ${isToday ? "bg-thot-gold text-white" : "text-thot-forest"}">${d}</p></div><div class="flex-1 min-w-0 space-y-2">${items.map((ev) => `<div><button type="button" onclick="toggleAgendaEv('${ev.id}')" class="flex w-full items-center justify-between gap-2 rounded-xl bg-thot-forest px-3.5 py-2.5 text-left text-white shadow-sm hover:bg-blue-950"><div class="min-w-0"><p class="text-xs font-bold leading-snug">${esc(ev.title)}</p>${ev.time_label ? `<p class="mt-0.5 text-[11px] font-semibold text-orange-300">${esc(ev.time_label)}</p>` : ""}</div><svg id="ev-chev-${ev.id}" class="h-4 w-4 shrink-0 text-white transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button><div id="ev-body-${ev.id}" class="hidden mt-1.5 rounded-xl border border-stone-200 bg-white p-3.5 text-xs leading-relaxed text-thot-ink whitespace-pre-line shadow-sm">${esc(ev.description || "Aucune précision supplémentaire.")}</div></div>`).join("")}</div></div>`;
       }).join("")}</div>`;
 
   const profilHtml = `${!estInstalle ? `<button onclick="installApp()" class="flex w-full items-center justify-center gap-2 rounded-xl border border-thot-gold bg-orange-50 px-4 py-2.5 text-xs font-bold text-thot-ink shadow-sm">${ico("smartphone", "h-4 w-4 text-thot-gold")}<span>Installer l'application sur mon écran d'accueil</span></button>` : ""}
