@@ -51,7 +51,10 @@ window.renderCustomer = async () => {
   const bdaySetupHtml = hasBday ? `<div class="flex items-center justify-between rounded-xl border border-stone-200 bg-white px-4 py-3 text-xs"><span class="inline-flex items-center gap-1.5 font-semibold text-stone-700">${ico("cake", "h-4 w-4 text-thot-gold")}<span>Anniversaire enregistré</span></span><span class="font-bold text-thot-forest">${c.birth_day} ${moisNoms[c.birth_month - 1]}</span></div>`
     : `<div class="rounded-2xl border border-orange-200 bg-orange-50/70 p-4 shadow-sm space-y-3"><div class="flex items-start gap-2.5"><span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-100 text-thot-gold">${ico("cake", "h-4 w-4")}</span><div><p class="font-serif text-sm font-bold text-thot-ink">Renseignez votre jour d'anniversaire</p><p class="text-[11px] text-stone-600 mt-0.5">Pour recevoir une surprise le jour de votre anniversaire !</p></div></div><button type="button" onclick="document.getElementById('bday-form').classList.toggle('hidden')" class="w-full rounded-xl bg-thot-gold py-2.5 text-xs font-bold text-white shadow-sm">Renseigner mon jour d'anniversaire</button><form id="bday-form" onsubmit="saveBirthday(event)" class="hidden space-y-2 pt-1"><div class="grid grid-cols-2 gap-2"><select id="bd-day" required class="rounded-lg border border-[#D1D5DB] bg-white p-2 text-xs"><option value="">Jour...</option>${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join("")}</select><select id="bd-month" required class="rounded-lg border border-[#D1D5DB] bg-white p-2 text-xs"><option value="">Mois...</option>${moisNoms.map((m, i) => `<option value="${i + 1}">${m.charAt(0).toUpperCase() + m.slice(1)}</option>`).join("")}</select></div><button class="w-full rounded-lg bg-thot-forest py-2 text-xs font-bold text-white">Enregistrer</button></form></div>`;
 
-  const regularVouchersHtml = regularVouchers.length ? `<section class="space-y-2"><h3 class="font-serif text-lg font-bold text-thot-forest">Mon bon à présenter en caisse</h3>${regularVouchers.map((v) => `<div class="flex items-center justify-between gap-3 rounded-xl border-2 border-dashed border-thot-gold bg-white p-4 shadow-sm"><div><p class="font-bold text-thot-forest">${esc(v.reward_title)}</p><p class="font-mono text-xs text-stone-500">${esc(v.code)} • ${new Date(v.created_at).toLocaleDateString("fr-FR")}</p></div>${qrSvg(v.code, 64)}</div>`).join("")}</section>` : "";
+  const regularVouchersHtml = regularVouchers.length ? `<section class="space-y-2"><h3 class="font-serif text-lg font-bold text-thot-forest">Mon bon à présenter en caisse</h3>${regularVouchers.map((v) => {
+    const isVie = v.points_cost >= 4995 || (v.reward_title || "").includes("à vie");
+    return `<div class="flex items-center justify-between gap-3 rounded-xl border-2 border-dashed border-thot-gold bg-white p-4 shadow-sm"><div class="space-y-1"><p class="font-bold text-thot-forest">${esc(v.reward_title)}</p><p class="font-mono text-xs text-stone-500">${esc(v.code)} • ${new Date(v.created_at).toLocaleDateString("fr-FR")}</p><p class="text-[11px] font-semibold text-thot-gold">${isVie ? "À présenter en caisse pour activer votre avantage à vie." : "Ce bon doit être présenté en caisse pendant le mois en cours pour bénéficier de l'offre."}</p></div>${qrSvg(v.code, 64)}</div>`;
+  }).join("")}</section>` : "";
 
   const renderCard = (r, isDuel, idx = 0) => {
     const already = usedIds.has(r.id), blocked = isDuel && usedDuelThisMonth && !already, enough = c.points >= r.points_cost;
@@ -129,7 +132,8 @@ window.redeemReward = async (id) => {
   if (!r || !confirm(`Choisir « ${r.title} » pour ${r.points_cost} pts ?`)) return;
   state.msg = null; state.err = null;
   const { error } = await sb.rpc("redeem_reward", { p_reward_id: id, p_test_month: state.testMonth || null });
-  if (error) state.err = frError(error.message); else state.msg = `Offre « ${r.title} » débloquée ! Présentez le bon en caisse.`;
+  if (error) state.err = frError(error.message);
+  else state.msg = `Offre « ${r.title} » débloquée ! Ce bon doit être présenté en caisse pendant le mois en cours pour bénéficier de l'offre.`;
   await loadProfile();
 };
 window.claimBirthday = async () => {
