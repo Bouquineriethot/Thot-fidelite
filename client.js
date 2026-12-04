@@ -21,8 +21,11 @@ window.renderCustomer = async () => {
   state.rewards = rewards || [];
   const vouchers = allVouchers || [];
   const activeVouchers = vouchers.filter((v) => v.status === "active");
-  const activeBirthday = activeVouchers.find((v) => (v.code || "").startsWith("ANNIV-"));
+  const hasBday = !!(c.birth_day && c.birth_month);
+  const isBirthdayToday = hasBday && c.birth_day === now.getDate() && c.birth_month === (now.getMonth() + 1);
+  const activeBirthday = isBirthdayToday ? activeVouchers.find((v) => (v.code || "").startsWith("ANNIV-")) : null;
   const regularVouchers = activeVouchers.filter((v) => !(v.code || "").startsWith("ANNIV-"));
+  const visibleVouchersCount = regularVouchers.length + (activeBirthday ? 1 : 0);
   const isVip = !!c.vip_lifetime;
 
   const moisNoms = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
@@ -37,14 +40,12 @@ window.renderCustomer = async () => {
 
   const usedIds = new Set(vouchers.filter((v) => v.status !== "cancelled").map((v) => v.reward_id));
   const usedDuelThisMonth = duelOffers.some((r) => usedIds.has(r.id));
-  const hasBday = !!(c.birth_day && c.birth_month);
-  const isBirthdayToday = hasBday && c.birth_day === now.getDate() && c.birth_month === (now.getMonth() + 1);
   const usedBirthdayThisYear = vouchers.some((v) => v.status === "used" && (v.code || "").startsWith("ANNIV-") && new Date(v.created_at).getFullYear() === now.getFullYear());
   const estInstalle = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone;
 
   const testBarHtml = canTest ? `<div class="flex items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-thot-forest"><span class="inline-flex items-center gap-1.5 font-bold">${ico("flask", "h-3.5 w-3.5 text-thot-gold")}<span>Mode test (mois simulé)</span></span><select onchange="setTestMonth(this.value)" class="rounded-lg border border-blue-300 bg-white px-2 py-1 text-xs font-semibold text-thot-ink"><option value="" ${!state.testMonth ? "selected" : ""}>Mois réel (${moisNoms[now.getMonth()]})</option><option value="12" ${state.testMonth === 12 ? "selected" : ""}>Décembre 2026</option>${[1, 2, 3, 4, 5, 6].map((m) => `<option value="${m}" ${state.testMonth === m ? "selected" : ""}>${moisNoms[m - 1].charAt(0).toUpperCase() + moisNoms[m - 1].slice(1)} 2027</option>`).join("")}</select></div>` : "";
 
-  const birthdayBlockHtml = activeBirthday ? `<div class="flex items-center justify-between gap-3 rounded-2xl border-2 border-thot-gold bg-orange-50 p-4 shadow-sm"><div><p class="flex items-center gap-1.5 font-serif text-base font-bold text-thot-ink">${ico("cake", "h-4 w-4 text-thot-gold")}<span>Votre bon anniversaire</span></p><p class="mt-0.5 text-xs text-stone-700">Formule Goûter Malin offerte • Pièce d'identité au nom du compte requise</p><p class="mt-1 font-mono text-xs font-bold text-thot-forest">${esc(activeBirthday.code)} • ${new Date(activeBirthday.created_at).toLocaleDateString("fr-FR")}</p></div><div class="rounded-xl border border-orange-200 bg-white p-1.5">${qrSvg(activeBirthday.code, 64)}</div></div>`
+  const birthdayBlockHtml = activeBirthday ? `<div class="flex items-center justify-between gap-3 rounded-2xl border-2 border-thot-gold bg-orange-50 p-4 shadow-sm"><div><p class="flex items-center gap-1.5 font-serif text-base font-bold text-thot-ink">${ico("cake", "h-4 w-4 text-thot-gold")}<span>Votre bon anniversaire</span></p><p class="mt-0.5 text-xs text-stone-700">Formule Goûter Malin offerte aujourd'hui (0h00 à 23h59) • Pièce d'identité au nom du compte requise</p><p class="mt-1 font-mono text-xs font-bold text-thot-forest">${esc(activeBirthday.code)} • ${new Date(activeBirthday.created_at).toLocaleDateString("fr-FR")}</p></div><div class="rounded-xl border border-orange-200 bg-white p-1.5">${qrSvg(activeBirthday.code, 64)}</div></div>`
     : (isBirthdayToday && !usedBirthdayThisYear) ? `<div class="flex items-center justify-between gap-3 rounded-2xl border-2 border-thot-gold/60 bg-orange-50/80 p-4 shadow-sm"><div class="flex items-start gap-2.5"><span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-thot-gold text-white">${ico("cake", "h-4 w-4")}</span><div><p class="font-serif text-sm font-bold text-thot-ink">Joyeux anniversaire</p><p class="text-[11px] text-stone-700">Votre Formule Goûter Malin vous attend aujourd'hui (pièce d'identité au nom du compte).</p></div></div><button onclick="claimBirthday()" class="shrink-0 rounded-xl bg-thot-gold px-3.5 py-2 text-xs font-bold text-white shadow-sm">Activer</button></div>`
     : (isBirthdayToday && usedBirthdayThisYear) ? `<p class="flex items-center gap-1.5 text-xs text-stone-500">${ico("cake", "h-3.5 w-3.5 text-thot-gold")}<span>Offre anniversaire utilisée aujourd'hui.</span></p>` : "";
 
@@ -109,7 +110,7 @@ window.renderCustomer = async () => {
   appEl.innerHTML = headerHtml() + `<div class="space-y-4">${testBarHtml}
     <div class="flex items-center justify-between gap-3 rounded-2xl bg-gradient-to-r from-[#1B2E59] to-[#1E3A8A] px-4 py-3 text-white shadow"><div><p class="text-[11px] text-blue-200">Vos points • 1 € = 5 pts</p><p class="font-serif text-2xl font-extrabold text-orange-300 leading-tight">${c.points} <span class="font-sans text-sm font-normal text-white">pts</span></p></div><div class="text-right"><p class="text-xs font-semibold text-blue-50">${esc(c.full_name)}</p>${isVip ? `<span class="mt-1 inline-flex items-center gap-1 rounded-full bg-thot-gold px-2.5 py-0.5 text-[10px] font-bold text-white">${ico("crown", "h-3 w-3 text-white")}<span>-10 % à vie</span></span>` : ""}</div></div>
     <div class="flex border-b border-stone-300">
-      <button onclick="setClientTab('offres')" class="flex flex-1 items-center justify-center gap-1.5 border-b-2 pb-2.5 pt-1 text-xs font-bold transition-colors ${tab === "offres" ? "border-thot-gold text-thot-forest" : "border-transparent text-stone-500"}">${ico("gift", `h-3.5 w-3.5 ${tab === "offres" ? "text-thot-gold" : ""}`)}<span>Offres</span>${activeVouchers.length ? `<span class="rounded-full bg-thot-gold px-1.5 py-0.5 text-[10px] text-white">${activeVouchers.length}</span>` : ""}</button>
+      <button onclick="setClientTab('offres')" class="flex flex-1 items-center justify-center gap-1.5 border-b-2 pb-2.5 pt-1 text-xs font-bold transition-colors ${tab === "offres" ? "border-thot-gold text-thot-forest" : "border-transparent text-stone-500"}">${ico("gift", `h-3.5 w-3.5 ${tab === "offres" ? "text-thot-gold" : ""}`)}<span>Offres</span>${visibleVouchersCount ? `<span class="rounded-full bg-thot-gold px-1.5 py-0.5 text-[10px] text-white">${visibleVouchersCount}</span>` : ""}</button>
       <button onclick="setClientTab('agenda')" class="flex flex-1 items-center justify-center gap-1.5 border-b-2 pb-2.5 pt-1 text-xs font-bold transition-colors ${tab === "agenda" ? "border-thot-gold text-thot-forest" : "border-transparent text-stone-500"}">${ico("calendar", `h-3.5 w-3.5 ${tab === "agenda" ? "text-thot-gold" : ""}`)}<span>Agenda</span></button>
       <button onclick="setClientTab('profil')" class="flex flex-1 items-center justify-center gap-1.5 border-b-2 pb-2.5 pt-1 text-xs font-bold transition-colors ${tab === "profil" ? "border-thot-gold text-thot-forest" : "border-transparent text-stone-500"}">${ico("user", `h-3.5 w-3.5 ${tab === "profil" ? "text-thot-gold" : ""}`)}<span>Mon Profil</span></button>
     </div>
