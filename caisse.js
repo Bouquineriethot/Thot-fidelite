@@ -2,6 +2,7 @@ window.setCaisseTab = (t) => { state.caisseTab = t; state.msg = null; state.err 
 
 window.renderStaff = async () => {
   state.caisseTab = state.caisseTab || "caisse";
+  state.caissePage = state.caissePage || 0;
   const cTab = state.caisseTab;
   state.vouchers = []; let txs = [];
 
@@ -76,7 +77,12 @@ window.renderStaff = async () => {
       <div class="pt-3 border-t border-stone-200"><p class="text-xs font-bold uppercase text-stone-500 mb-2">Historique du client</p><div class="max-h-48 overflow-y-auto divide-y divide-stone-100 rounded-xl border border-stone-200 bg-stone-50">${!txs.length ? `<p class="p-3 text-xs text-stone-500">Aucun mouvement.</p>` : txs.map((t) => `<div class="flex items-center justify-between px-3 py-2 text-xs"><div><p class="font-medium">${esc(t.reason)}</p><p class="text-[10px] text-stone-400">${new Date(t.created_at).toLocaleDateString("fr-FR")}</p></div><span class="font-bold ${t.points_delta >= 0 ? "text-thot-forest" : "text-thot-gold"}">${t.points_delta >= 0 ? "+" + t.points_delta : t.points_delta} pts</span></div>`).join("")}</div></div>
       ${state.selected.role !== "staff" ? `<button type="button" onclick="deleteCust()" class="flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-200 py-2 text-xs font-semibold text-red-600 hover:bg-red-50">${ico("trash", "h-3.5 w-3.5")}<span>Supprimer cette fiche client</span></button>` : ""}
     </div>` : ""}
-    <div class="space-y-2"><input id="search-input" placeholder="Chercher nom, e-mail ou code..." value="${esc(state.searchQuery)}" oninput="onSearch(this.value)" class="${inp}" /><div id="staff-list" class="divide-y divide-stone-100 rounded-xl border border-stone-200 bg-white"></div></div>
+    <div id="staff-list-wrap" class="scroll-mt-4 space-y-2">
+      <input id="search-input" placeholder="Chercher nom, e-mail ou code..." value="${esc(state.searchQuery)}" oninput="onSearch(this.value)" class="${inp}" />
+      <div id="staff-meta" class="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-stone-600"></div>
+      <div id="staff-list" class="divide-y divide-stone-100 rounded-xl border border-stone-200 bg-white"></div>
+      <div id="staff-pager" class="flex flex-wrap items-center justify-center gap-1.5 pt-1"></div>
+    </div>
   </div>`;
 
   appEl.innerHTML = headerHtml() + flashHtml() + `<div class="space-y-4">
@@ -96,27 +102,61 @@ window.renderStaff = async () => {
 };
 
 window.refreshList = async () => {
+  const PER_PAGE = 200;
   const q = state.searchQuery.trim().replace(/[,()]/g, "");
   const { data: actV } = await sb.from("vouchers").select("customer_id, reward_title, created_at").eq("status", "active").order("created_at", { ascending: false });
   const activeMap = new Map(); (actV || []).forEach((v) => { if (!activeMap.has(v.customer_id)) activeMap.set(v.customer_id, v.reward_title); });
   state.activeCount = (actV || []).length;
   const banner = document.getElementById("notif-banner");
   if (banner) { if (state.activeCount > 0) { banner.classList.remove("hidden"); banner.innerHTML = `${ico("bell", "h-4 w-4 text-thot-gold")}<span>${state.activeCount} bon${state.activeCount > 1 ? "s" : ""} en attente en caisse (en haut de liste).</span>`; } else banner.classList.add("hidden"); }
-  let req = sb.from("customers").select("*").order("created_at", { ascending: false }).limit(20);
-  if (q) req = sb.from("customers").select("*").or(`full_name.ilike.%${q}%,email.ilike.%${q}%,card_code.ilike.%${q}%,phone.ilike.%${q}%`).limit(20);
-  const { data: list } = await req; let rows = list || [];
-  if (!q && activeMap.size > 0) {
-    const miss = [...activeMap.keys()].filter((id) => !rows.some((c) => c.id === id));
+
+  let page = state.caissePage || 0;
+  let req = sb.from("customers").select("*", { count: "exact" }).order("full_name", { ascending: true });
+  if (q) req = sb.from("customers").select("*", { count: "exact" }).or(`full_name.ilike.%${q}%,email.ilike.%${q}%,card_code.ilike.%${q}%,phone.ilike.%${q}%`).order("full_name", { ascending: true });
+  const from = page * PER_PAGE;
+  const { data: list, count } = await req.range(from, from + PER_PAGE - 1);
+  const total = count || 0;
+  const totalPages = Math.max(1, Math.ceil(total / PER_PAGE));
+  if (page >= totalPages) { state.caissePage = totalPages - 1; return window.refreshList(); }
+
+  let rows = list || [];
+  const activeIds = [...activeMap.keys()];
+  if (!q && page === 0 && activeIds.length > 0) {
+    const miss = activeIds.filter((id) => !rows.some((c) => c.id === id));
     if (miss.length) { const { data: ex } = await sb.from("customers").select("*").in("id", miss); rows = [...(ex || []), ...rows]; }
-    const ord = [...activeMap.keys()];
-    rows.sort((a, b) => { const ia = ord.indexOf(a.id), ib = ord.indexOf(b.id); return ia !== -1 && ib !== -1 ? ia - ib : ia !== -1 ? -1 : ib !== -1 ? 1 : 0; });
+    rows.sort((a, b) => {
+      const ia = activeIds.indexOf(a.id), ib = activeIds.indexOf(b.id);
+      if (ia !== -1 || ib !== -1) { if (ia !== -1 && ib !== -1) return ia - ib; return ia !== -1 ? -1 : 1; }
+      return (a.full_name || "").localeCompare(b.full_name || "", "fr", { sensitivity: "base" });
+    });
+  } else {
+    rows.sort((a, b) => (a.full_name || "").localeCompare(b.full_name || "", "fr", { sensitivity: "base" }));
   }
+
+  const meta = document.getElementById("staff-meta");
+  if (meta) {
+    const label = q ? `${total} résultat${total > 1 ? "s" : ""}` : `${total} compte${total > 1 ? "s" : ""} au total`;
+    meta.innerHTML = `<span class="font-bold text-thot-forest">${label}</span>${totalPages > 1 ? `<span>Page ${page + 1} / ${totalPages}</span>` : ""}`;
+  }
+
   const box = document.getElementById("staff-list");
-  if (box) box.innerHTML = rows.map((c) => {
+  if (box) box.innerHTML = !rows.length ? `<p class="p-4 text-xs text-stone-500">Aucun compte trouvé.</p>` : rows.map((c) => {
     const bon = activeMap.get(c.id);
     return `<button onclick="selectCust('${c.id}')" class="flex w-full items-center justify-between px-4 py-3 text-left ${bon ? "bg-orange-50/70 hover:bg-orange-100/60" : "hover:bg-stone-50"}"><div><div class="flex items-center gap-2"><p class="font-semibold text-thot-ink">${esc(c.full_name)}</p>${c.vip_lifetime ? `<span class="inline-flex items-center gap-0.5 rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-thot-gold">${ico("crown", "h-3 w-3")}<span>-10%</span></span>` : ""}${bon ? `<span class="h-2.5 w-2.5 rounded-full bg-thot-gold"></span>` : ""}</div><p class="text-xs ${bon ? "font-semibold text-thot-gold" : "text-stone-500"}">${bon ? esc(bon) : esc(c.email || "Aucun e-mail")}</p></div><span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-thot-forest">${c.points} pts</span></button>`;
   }).join("");
+
+  const pager = document.getElementById("staff-pager");
+  if (pager) {
+    if (totalPages <= 1) pager.innerHTML = "";
+    else {
+      const btnCls = (act) => act ? "bg-thot-forest text-white border-thot-forest" : "bg-white text-thot-forest border-[#D1D5DB] hover:bg-blue-50";
+      const pagesHtml = Array.from({ length: totalPages }, (_, i) => `<button onclick="goStaffPage(${i})" class="h-8 min-w-[32px] rounded-lg border px-2 text-xs font-bold ${btnCls(i === page)}">${i + 1}</button>`).join("");
+      pager.innerHTML = `<button ${page > 0 ? `onclick="goStaffPage(${page - 1})"` : "disabled"} class="rounded-lg border px-3 py-1.5 text-xs font-semibold ${page > 0 ? "border-[#D1D5DB] bg-white text-thot-forest" : "border-stone-200 bg-stone-50 text-stone-300 cursor-not-allowed"}">← Précédent</button>${pagesHtml}<button ${page < totalPages - 1 ? `onclick="goStaffPage(${page + 1})"` : "disabled"} class="rounded-lg border px-3 py-1.5 text-xs font-semibold ${page < totalPages - 1 ? "border-[#D1D5DB] bg-white text-thot-forest" : "border-stone-200 bg-stone-50 text-stone-300 cursor-not-allowed"}">Suivant →</button>`;
+    }
+  }
 };
+
+window.goStaffPage = async (p) => { state.caissePage = Math.max(0, p); await window.refreshList(); document.getElementById("staff-list-wrap")?.scrollIntoView({ behavior: "smooth", block: "start" }); };
 window.toggleEditCust = () => { state.editingCust = !state.editingCust; render(); };
 window.saveCustInfo = async (e) => {
   e.preventDefault(); if (!state.selected) return;
@@ -167,7 +207,7 @@ window.saveReward = async (e) => { e.preventDefault(); if (!state.editingReward)
 window.exportCsv = async () => { state.err = null; state.msg = null; let all = [], from = 0; while (true) { const { data, error } = await sb.from("customers").select("full_name,email,phone,card_code,points,vip_lifetime,role,created_at").order("full_name").range(from, from + 999); if (error) { state.err = frError(error.message); return render(); } all = all.concat(data || []); if (!data || data.length < 1000) break; from += 1000; } const rows = all.map((c) => ({ Nom: c.full_name, Email: c.email || "", Telephone: c.phone || "", Code_Carte: c.card_code, Points: c.points, VIP_10_pourcent: c.vip_lifetime ? "Oui" : "Non", Role: c.role, Date_Creation: new Date(c.created_at).toLocaleDateString("fr-FR") })); const csv = "\uFEFF" + window.Papa.unparse(rows, { delimiter: ";" }); const a = document.createElement("a"), n = new Date(), d = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`; a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" })); a.download = `sauvegarde-thot-${d}.csv`; a.click(); URL.revokeObjectURL(a.href); localStorage.setItem("thot_last_backup_day", `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`); state.msg = `Sauvegarde téléchargée (${all.length} fiches).`; render(); };
 window.toggleVip = async (chk) => { const { error } = await sb.from("customers").update({ vip_lifetime: chk }).eq("id", state.selected.id); if (error) state.err = frError(error.message); else { state.selected.vip_lifetime = chk; state.msg = chk ? "-10 % à vie activé." : "-10 % à vie désactivé."; } render(); };
 window.updatePreview = () => { const n = parseFloat((document.getElementById("pts-val")?.value || "").replace(",", ".")), d = document.getElementById("pts-direct")?.checked, o = document.getElementById("pts-preview"); if (!o) return; o.textContent = !isNaN(n) && n > 0 ? `= ${d ? Math.floor(n) : Math.floor(n * 5)} points` : ""; };
-window.onSearch = (v) => { state.searchQuery = v; window.refreshList(); };
+window.onSearch = (v) => { state.searchQuery = v; state.caissePage = 0; window.refreshList(); };
 window.selectCust = async (id) => { const { data } = await sb.from("customers").select("*").eq("id", id).single(); state.selected = data; state.editingCust = false; state.msg = null; state.err = null; await render(); document.getElementById("selected-card")?.scrollIntoView({ behavior: "smooth", block: "start" }); };
 window.clearSelected = () => { state.selected = null; state.editingCust = false; render(); };
 window.toggleNewForm = () => document.getElementById("new-client-form").classList.toggle("hidden");
