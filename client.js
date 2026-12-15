@@ -54,12 +54,12 @@ window.renderCustomer = async () => {
 
   const regularVouchersHtml = regularVouchers.length ? `<section class="space-y-2"><h3 class="font-serif text-lg font-bold text-thot-forest">Mon bon à présenter en caisse</h3>${regularVouchers.map((v) => {
     const isVie = v.points_cost >= 4995 || (v.reward_title || "").includes("à vie");
-    return `<div class="flex items-center justify-between gap-3 rounded-xl border-2 border-dashed border-thot-gold bg-white p-4 shadow-sm"><div class="space-y-1"><p class="font-bold text-thot-forest">${esc(v.reward_title)}</p><p class="font-mono text-xs text-stone-500">${esc(v.code)} • ${new Date(v.created_at).toLocaleDateString("fr-FR")}</p><p class="text-[11px] font-semibold text-thot-gold">${isVie ? "À présenter en caisse pour activer votre avantage à vie." : "Ce bon doit être présenté en caisse pendant le mois en cours pour bénéficier de l'offre."}</p></div>${qrSvg(v.code, 64)}</div>`;
+    return `<div class="flex items-center justify-between gap-3 rounded-xl border-2 border-dashed border-thot-gold bg-white p-4 shadow-sm"><div class="space-y-1"><p class="font-bold text-thot-forest">${esc(v.reward_title)}</p><p class="font-mono text-xs text-stone-500">${esc(v.code)} • ${new Date(v.created_at).toLocaleDateString("fr-FR")}</p><p class="text-[11px] font-semibold text-thot-gold">${isVie ? "À présenter en caisse pour confirmation et activation de votre avantage -10 % à vie." : "Ce bon doit être présenté en caisse pendant le mois en cours pour bénéficier de l'offre."}</p></div>${qrSvg(v.code, 64)}</div>`;
   }).join("")}</section>` : "";
 
   const renderCard = (r, isDuel, idx = 0) => {
-    const already = usedIds.has(r.id), blocked = isDuel && usedDuelThisMonth && !already, enough = c.points >= r.points_cost;
     const isExclu = r.points_cost >= 4995 || (r.title || "").includes("à vie"), isOrange = isExclu || idx === 1;
+    const already = usedIds.has(r.id) || (isExclu && isVip), blocked = isDuel && usedDuelThisMonth && !already, enough = c.points >= r.points_cost;
     const pct = already ? 100 : Math.min(100, Math.max(0, (c.points / r.points_cost) * 100));
     const fill = already ? "bg-thot-forest" : isOrange ? "bg-thot-gold" : "bg-thot-forest";
     const btnBg = isOrange ? "bg-thot-gold hover:bg-orange-700" : "bg-thot-forest hover:bg-blue-950";
@@ -72,7 +72,7 @@ window.renderCustomer = async () => {
       </div>
       <div class="mt-4 space-y-2">
         <div class="h-2 w-full overflow-hidden rounded-full bg-stone-200"><div class="h-full rounded-full transition-all ${fill}" style="width:${pct}%"></div></div>
-        ${already ? `<div class="flex items-center justify-center gap-1 w-full rounded-lg bg-blue-50 py-1.5 text-[11px] font-bold text-thot-forest">${ico("check", "h-3.5 w-3.5 text-thot-gold")}<span>Offre choisie</span></div>`
+        ${already ? `<div class="flex items-center justify-center gap-1 w-full rounded-lg bg-blue-50 py-1.5 text-[11px] font-bold text-thot-forest">${ico("check", "h-3.5 w-3.5 text-thot-gold")}<span>${isExclu && isVip ? "Avantage actif" : "Offre choisie"}</span></div>`
         : blocked ? `<div class="w-full rounded-lg bg-stone-100 py-1.5 text-center text-[11px] font-medium text-stone-400">Autre offre choisie</div>`
         : enough ? `<button onclick="redeemReward('${r.id}')" class="w-full rounded-lg ${btnBg} py-2 text-xs font-bold text-white shadow-sm">Choisir cette offre</button>`
         : `<button disabled class="w-full cursor-not-allowed rounded-lg border border-stone-200 bg-stone-50 py-1.5 text-[11px] font-semibold text-stone-400">Choisir cette offre</button>`}
@@ -129,18 +129,26 @@ window.saveBirthday = async (e) => {
   await loadProfile();
 };
 window.redeemReward = async (id) => {
+  if (state.redeeming) return;
   const r = state.rewards.find((x) => x.id === id);
   if (!r || !confirm(`Choisir « ${r.title} » pour ${r.points_cost} pts ?`)) return;
-  state.msg = null; state.err = null;
-  const { error } = await sb.rpc("redeem_reward", { p_reward_id: id, p_test_month: state.testMonth || null });
-  if (error) state.err = frError(error.message);
-  else state.msg = `Offre « ${r.title} » débloquée ! Ce bon doit être présenté en caisse pendant le mois en cours pour bénéficier de l'offre.`;
-  await loadProfile();
+  state.redeeming = true; state.msg = null; state.err = null;
+  try {
+    const { error } = await sb.rpc("redeem_reward", { p_reward_id: id, p_test_month: state.testMonth || null });
+    if (error) state.err = frError(error.message);
+    else state.msg = (r.points_cost >= 4995 || (r.title || "").includes("à vie"))
+      ? `Offre « ${r.title} » débloquée ! Présentez ce bon en caisse pour activer votre avantage.`
+      : `Offre « ${r.title} » débloquée ! Ce bon doit être présenté en caisse pendant le mois en cours pour bénéficier de l'offre.`;
+    await loadProfile();
+  } finally { state.redeeming = false; }
 };
 window.claimBirthday = async () => {
+  if (state.redeeming) return;
   if (!confirm("Attention : ce bon anniversaire est valable uniquement le jour exact de votre anniversaire, sur présentation d'une pièce d'identité au nom du compte en caisse.\n\nActiver aujourd'hui ?")) return;
-  state.msg = null; state.err = null;
-  const { error } = await sb.rpc("claim_birthday_gift");
-  if (error) state.err = frError(error.message); else state.msg = "Votre bon anniversaire est prêt.";
-  await loadProfile();
+  state.redeeming = true; state.msg = null; state.err = null;
+  try {
+    const { error } = await sb.rpc("claim_birthday_gift");
+    if (error) state.err = frError(error.message); else state.msg = "Votre bon anniversaire est prêt.";
+    await loadProfile();
+  } finally { state.redeeming = false; }
 };
