@@ -3,19 +3,25 @@ window.setCaisseTab = (t) => { state.caisseTab = t; state.msg = null; state.err 
 window.renderStaff = async () => {
   state.caisseTab = state.caisseTab || "caisse";
   state.caissePage = state.caissePage || 0;
+  state.suiviFilter = state.suiviFilter || "all";
   const cTab = state.caisseTab;
-  state.vouchers = []; let txs = [];
+  state.vouchers = []; let txs = []; let suiviVouchers = []; let vipTotal = 0;
 
-  const [{ data: allDuels }, { data: allEvents }, selRes] = await Promise.all([
+  const [{ data: allDuels }, { data: allEvents }, selRes, suiviRes] = await Promise.all([
     sb.from("rewards").select("*").eq("active", true).not("duel_month", "is", null).order("year").order("duel_month").order("sort_order"),
     sb.from("events").select("*").eq("active", true).order("event_date").order("created_at"),
     state.selected ? Promise.all([
       sb.from("vouchers").select("*").eq("customer_id", state.selected.id).eq("status", "active"),
       sb.from("transactions").select("*").eq("customer_id", state.selected.id).order("created_at", { ascending: false }).limit(20)
+    ]) : Promise.resolve([null, null]),
+    cTab === "suivi" ? Promise.all([
+      sb.from("vouchers").select("id,customer_id,reward_title,points_cost,code,status,created_at,used_at,customers(full_name,email)").in("status", ["active", "used"]).order("created_at", { ascending: false }).limit(60),
+      sb.from("customers").select("id", { count: "exact", head: true }).eq("vip_lifetime", true)
     ]) : Promise.resolve([null, null])
   ]);
   state.allDuels = allDuels || []; state.allEvents = allEvents || [];
   if (state.selected && selRes[0]) { state.vouchers = selRes[0].data || []; txs = selRes[1].data || []; }
+  if (cTab === "suivi" && suiviRes[0]) { suiviVouchers = suiviRes[0].data || []; vipTotal = suiviRes[1]?.count || 0; }
 
   const vip = !!state.selected?.vip_lifetime, now = new Date(), jour = now.getDate();
   const moisNoms = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
@@ -56,6 +62,30 @@ window.renderStaff = async () => {
     }).join("")}</div>
   </div>`;
 
+  const filteredSuivi = suiviVouchers.filter((v) => state.suiviFilter === "all" || v.status === state.suiviFilter);
+  const fBtn = (k, lbl) => `<button onclick="setSuiviFilter('${k}')" class="rounded-full border px-3 py-1 text-[11px] font-bold ${state.suiviFilter === k ? "border-thot-forest bg-thot-forest text-white" : "border-[#D1D5DB] bg-white text-stone-600"}">${lbl}</button>`;
+  const suiviTabHtml = `<div class="space-y-4">
+    <div class="flex items-center justify-between gap-3 rounded-2xl border border-thot-gold/60 bg-orange-50/70 p-4 shadow-sm">
+      <div class="flex items-center gap-2.5"><span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-thot-gold text-white">${ico("crown", "h-4 w-4")}</span><div><p class="font-serif text-base font-bold text-thot-ink">${vipTotal} compte${vipTotal > 1 ? "s" : ""} avec -10 % à vie</p><p class="text-[11px] text-stone-600">Clients ayant l'avantage permanent activé.</p></div></div>
+      <button onclick="openVipList()" class="shrink-0 rounded-lg bg-thot-forest px-3 py-1.5 text-xs font-bold text-white">Voir la liste</button>
+    </div>
+    <div class="flex items-center gap-1.5">${fBtn("all", "Toutes")}${fBtn("used", "Validées")}${fBtn("active", "En attente")}</div>
+    <div class="divide-y divide-stone-100 rounded-2xl border border-stone-200 bg-white shadow-sm">
+      ${!filteredSuivi.length ? `<p class="p-4 text-xs text-stone-500">Aucune offre trouvée.</p>` : filteredSuivi.map((v) => {
+        const used = v.status === "used", dt = new Date(used && v.used_at ? v.used_at : v.created_at).toLocaleDateString("fr-FR");
+        return `<button onclick="selectCust('${v.customer_id}')" class="flex w-full items-start justify-between gap-2 p-3.5 text-left hover:bg-stone-50">
+          <div>
+            <p class="text-xs font-bold text-thot-forest">${esc(v.customers?.full_name || "Client")}</p>
+            <p class="text-[11px] text-stone-500">${esc(v.customers?.email || "")}</p>
+            <p class="mt-1 text-xs font-semibold text-thot-ink">${esc(v.reward_title)}</p>
+            <p class="text-[10px] text-stone-400">${dt}${v.points_cost ? ` • ${v.points_cost} pts` : ""}</p>
+          </div>
+          <span class="shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${used ? "bg-blue-50 text-thot-forest" : "bg-orange-100 text-thot-gold"}">${used ? "Validée" : "En attente"}</span>
+        </button>`;
+      }).join("")}
+    </div>
+  </div>`;
+
   const selBday = state.selected?.birth_day && state.selected?.birth_month ? `${state.selected.birth_day} ${moisNoms[state.selected.birth_month - 1]}` : null;
 
   const caisseTabHtml = `<div class="space-y-5">
@@ -79,7 +109,10 @@ window.renderStaff = async () => {
     </div>` : ""}
     <div id="staff-list-wrap" class="scroll-mt-4 space-y-2">
       <input id="search-input" placeholder="Chercher nom, e-mail ou code..." value="${esc(state.searchQuery)}" oninput="onSearch(this.value)" class="${inp}" />
-      <div id="staff-meta" class="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-stone-600"></div>
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+        <div id="staff-meta" class="flex items-center gap-2 text-xs text-stone-600"></div>
+        <button type="button" onclick="toggleVipFilter()" class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors ${state.onlyVip ? "border-thot-gold bg-thot-gold text-white" : "border-[#D1D5DB] bg-white text-thot-forest hover:bg-orange-50"}">${ico("crown", "h-3 w-3")}<span>-10 % uniquement</span></button>
+      </div>
       <div id="staff-list" class="divide-y divide-stone-100 rounded-xl border border-stone-200 bg-white"></div>
       <div id="staff-pager" class="flex flex-wrap items-center justify-center gap-1.5 pt-1"></div>
     </div>
@@ -89,11 +122,12 @@ window.renderStaff = async () => {
     ${showBackup ? `<div id="backup-reminder" class="flex items-center justify-between gap-2 rounded-xl border-2 border-blue-300 bg-blue-50 p-3 text-xs text-thot-forest"><div class="flex items-center gap-2">${ico("upload", "h-4 w-4 text-thot-gold")}<span><strong>Rappel sauvegarde (${jour === 1 ? "1er" : "15"} du mois) :</strong> téléchargez une copie de vos clients.</span></div><div class="flex shrink-0 gap-1.5"><button onclick="exportCsv()" class="rounded-lg bg-thot-forest px-2.5 py-1.5 font-bold text-white">Exporter</button><button onclick="dismissBackup()" class="px-1.5 text-stone-500">✕</button></div></div>` : ""}
     ${showDuelCheck ? `<div id="duel-reminder" class="rounded-xl border-2 border-thot-gold bg-orange-50 p-3 text-xs text-thot-ink space-y-2"><div><strong>Rappel du 20 :</strong> vérifiez le duel de <strong>${moisNoms[nextMonth - 1]}</strong> :<br/><span class="text-[11px] text-stone-700">${esc(nextSummary)}</span></div><div class="flex gap-2"><button onclick="setCaisseTab('duels')" class="rounded-lg bg-thot-forest px-3 py-1 font-bold text-white">Voir / Modifier</button><button onclick="dismissDuelCheck()" class="rounded-lg border border-stone-300 bg-white px-3 py-1 font-semibold text-stone-600">C'est bon</button></div></div>` : ""}
     <div class="flex border-b border-stone-300">
-      <button onclick="setCaisseTab('caisse')" class="flex flex-1 items-center justify-center gap-1.5 border-b-2 pb-2.5 pt-1 text-xs font-bold ${cTab === "caisse" ? "border-thot-gold text-thot-forest" : "border-transparent text-stone-500"}">${ico("store", `h-3.5 w-3.5 ${cTab === "caisse" ? "text-thot-gold" : ""}`)}<span>Caisse</span></button>
-      <button onclick="setCaisseTab('duels')" class="flex flex-1 items-center justify-center gap-1.5 border-b-2 pb-2.5 pt-1 text-xs font-bold ${cTab === "duels" ? "border-thot-gold text-thot-forest" : "border-transparent text-stone-500"}">${ico("swords", `h-3.5 w-3.5 ${cTab === "duels" ? "text-thot-gold" : ""}`)}<span>Duels</span></button>
-      <button onclick="setCaisseTab('agenda')" class="flex flex-1 items-center justify-center gap-1.5 border-b-2 pb-2.5 pt-1 text-xs font-bold ${cTab === "agenda" ? "border-thot-gold text-thot-forest" : "border-transparent text-stone-500"}">${ico("calendar", `h-3.5 w-3.5 ${cTab === "agenda" ? "text-thot-gold" : ""}`)}<span>Agenda</span></button>
+      <button onclick="setCaisseTab('caisse')" class="flex flex-1 items-center justify-center gap-1.5 border-b-2 pb-2.5 pt-1 text-[11px] font-bold ${cTab === "caisse" ? "border-thot-gold text-thot-forest" : "border-transparent text-stone-500"}">${ico("store", `h-3.5 w-3.5 ${cTab === "caisse" ? "text-thot-gold" : ""}`)}<span>Caisse</span></button>
+      <button onclick="setCaisseTab('duels')" class="flex flex-1 items-center justify-center gap-1.5 border-b-2 pb-2.5 pt-1 text-[11px] font-bold ${cTab === "duels" ? "border-thot-gold text-thot-forest" : "border-transparent text-stone-500"}">${ico("swords", `h-3.5 w-3.5 ${cTab === "duels" ? "text-thot-gold" : ""}`)}<span>Duels</span></button>
+      <button onclick="setCaisseTab('agenda')" class="flex flex-1 items-center justify-center gap-1.5 border-b-2 pb-2.5 pt-1 text-[11px] font-bold ${cTab === "agenda" ? "border-thot-gold text-thot-forest" : "border-transparent text-stone-500"}">${ico("calendar", `h-3.5 w-3.5 ${cTab === "agenda" ? "text-thot-gold" : ""}`)}<span>Agenda</span></button>
+      <button onclick="setCaisseTab('suivi')" class="flex flex-1 items-center justify-center gap-1.5 border-b-2 pb-2.5 pt-1 text-[11px] font-bold ${cTab === "suivi" ? "border-thot-gold text-thot-forest" : "border-transparent text-stone-500"}">${ico("gift", `h-3.5 w-3.5 ${cTab === "suivi" ? "text-thot-gold" : ""}`)}<span>Suivi</span></button>
     </div>
-    ${cTab === "duels" ? duelsTabHtml : cTab === "agenda" ? agendaTabHtml : caisseTabHtml}
+    ${cTab === "duels" ? duelsTabHtml : cTab === "agenda" ? agendaTabHtml : cTab === "suivi" ? suiviTabHtml : caisseTabHtml}
   </div>`;
 
   if (!window._rtVouchers) { window._rtVouchers = sb.channel("vouchers-caisse").on("postgres_changes", { event: "*", schema: "public", table: "vouchers" }, () => { if (state.customer?.role === "staff" && state.staffMode && state.caisseTab === "caisse") window.refreshList(); }).subscribe(); }
@@ -112,7 +146,8 @@ window.refreshList = async () => {
 
   let page = state.caissePage || 0;
   let req = sb.from("customers").select("*", { count: "exact" }).order("full_name", { ascending: true });
-  if (q) req = sb.from("customers").select("*", { count: "exact" }).or(`full_name.ilike.%${q}%,email.ilike.%${q}%,card_code.ilike.%${q}%,phone.ilike.%${q}%`).order("full_name", { ascending: true });
+  if (state.onlyVip) req = req.eq("vip_lifetime", true);
+  if (q) req = req.or(`full_name.ilike.%${q}%,email.ilike.%${q}%,card_code.ilike.%${q}%,phone.ilike.%${q}%`);
   const from = page * PER_PAGE;
   const { data: list, count } = await req.range(from, from + PER_PAGE - 1);
   const total = count || 0;
@@ -121,7 +156,7 @@ window.refreshList = async () => {
 
   let rows = list || [];
   const activeIds = [...activeMap.keys()];
-  if (!q && page === 0 && activeIds.length > 0) {
+  if (!q && !state.onlyVip && page === 0 && activeIds.length > 0) {
     const miss = activeIds.filter((id) => !rows.some((c) => c.id === id));
     if (miss.length) { const { data: ex } = await sb.from("customers").select("*").in("id", miss); rows = [...(ex || []), ...rows]; }
     rows.sort((a, b) => {
@@ -135,8 +170,8 @@ window.refreshList = async () => {
 
   const meta = document.getElementById("staff-meta");
   if (meta) {
-    const label = q ? `${total} résultat${total > 1 ? "s" : ""}` : `${total} compte${total > 1 ? "s" : ""} au total`;
-    meta.innerHTML = `<span class="font-bold text-thot-forest">${label}</span>${totalPages > 1 ? `<span>Page ${page + 1} / ${totalPages}</span>` : ""}`;
+    const label = q ? `${total} résultat${total > 1 ? "s" : ""}` : state.onlyVip ? `${total} compte${total > 1 ? "s" : ""} -10 %` : `${total} compte${total > 1 ? "s" : ""} au total`;
+    meta.innerHTML = `<span class="font-bold text-thot-forest">${label}</span>${totalPages > 1 ? `<span>• Page ${page + 1} / ${totalPages}</span>` : ""}`;
   }
 
   const box = document.getElementById("staff-list");
@@ -156,6 +191,9 @@ window.refreshList = async () => {
   }
 };
 
+window.toggleVipFilter = () => { state.onlyVip = !state.onlyVip; state.caissePage = 0; render(); };
+window.openVipList = () => { state.onlyVip = true; state.caissePage = 0; state.caisseTab = "caisse"; render(); };
+window.setSuiviFilter = (f) => { state.suiviFilter = f; render(); };
 window.goStaffPage = async (p) => { state.caissePage = Math.max(0, p); await window.refreshList(); document.getElementById("staff-list-wrap")?.scrollIntoView({ behavior: "smooth", block: "start" }); };
 window.toggleEditCust = () => { state.editingCust = !state.editingCust; render(); };
 window.saveCustInfo = async (e) => {
@@ -208,7 +246,7 @@ window.exportCsv = async () => { state.err = null; state.msg = null; let all = [
 window.toggleVip = async (chk) => { const { error } = await sb.from("customers").update({ vip_lifetime: chk }).eq("id", state.selected.id); if (error) state.err = frError(error.message); else { state.selected.vip_lifetime = chk; state.msg = chk ? "-10 % à vie activé." : "-10 % à vie désactivé."; } render(); };
 window.updatePreview = () => { const n = parseFloat((document.getElementById("pts-val")?.value || "").replace(",", ".")), d = document.getElementById("pts-direct")?.checked, o = document.getElementById("pts-preview"); if (!o) return; o.textContent = !isNaN(n) && n > 0 ? `= ${d ? Math.floor(n) : Math.floor(n * 5)} points` : ""; };
 window.onSearch = (v) => { state.searchQuery = v; state.caissePage = 0; window.refreshList(); };
-window.selectCust = async (id) => { const { data } = await sb.from("customers").select("*").eq("id", id).single(); state.selected = data; state.editingCust = false; state.msg = null; state.err = null; await render(); document.getElementById("selected-card")?.scrollIntoView({ behavior: "smooth", block: "start" }); };
+window.selectCust = async (id) => { const { data } = await sb.from("customers").select("*").eq("id", id).single(); state.selected = data; state.editingCust = false; state.caisseTab = "caisse"; state.msg = null; state.err = null; await render(); document.getElementById("selected-card")?.scrollIntoView({ behavior: "smooth", block: "start" }); };
 window.clearSelected = () => { state.selected = null; state.editingCust = false; render(); };
 window.toggleNewForm = () => document.getElementById("new-client-form").classList.toggle("hidden");
 window.createClient = async (e) => { e.preventDefault(); const fn = document.getElementById("nc-first").value.trim(), ln = document.getElementById("nc-last").value.trim(), em = document.getElementById("nc-email").value.trim().toLowerCase(), code = "THOT-" + Math.random().toString(36).substring(2, 8).toUpperCase(); const { data, error } = await sb.from("customers").insert({ full_name: `${fn} ${ln}`, email: em, card_code: code, points: 0 }).select().single(); if (error) state.err = frError(error.message); else { state.selected = data; state.msg = "Client créé. Il peut maintenant se connecter avec son e-mail."; } render(); };
